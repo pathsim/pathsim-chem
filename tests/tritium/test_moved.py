@@ -66,16 +66,6 @@ class TestMovedBlocks(unittest.TestCase):
                 pathsim_chem.GLC
 
 
-class TestResidenceTimeRemoved(unittest.TestCase):
-    """The residence time blocks were removed in favour of the fuel cycle component of pathsim-fusion"""
-
-    def test_import_names_replacement(self):
-        with self.assertRaisesRegex(ImportError, "pathsim_fusion.FuelCycleComponent"):
-            from pathsim_chem import ResidenceTime
-        with self.assertRaisesRegex(ImportError, "pathsim_fusion.FuelCycleComponent"):
-            from pathsim_chem import Process
-
-
 # RUN TESTS LOCALLY ====================================================================
 
 if __name__ == '__main__':
