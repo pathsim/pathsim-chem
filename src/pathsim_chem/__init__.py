@@ -22,6 +22,8 @@ from .neutronics import *
 #blocks that were removed -> what to use instead
 _REMOVED = {
     "Polynomial": "pathsim.blocks.Polynomial with the coefficients in descending order (numpy.polyval)",
+    "ResidenceTime": "pathsim_fusion.FuelCycleComponent for a fuel cycle component, or pathsim.blocks.StateSpace for a general first order system",
+    "Process": "pathsim_fusion.FuelCycleComponent (outputs inventory, outflow and loss)",
 }
 
 
