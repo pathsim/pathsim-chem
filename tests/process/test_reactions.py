@@ -56,7 +56,7 @@ class TestReactionsPorts(unittest.TestCase):
 
     def test_ports(self):
         R = Reactions(
-            reactions={"A + B <=> C": ("kf", 0.1), "C -> D": 2.0, "D -> E": "k2"},
+            reactions={"A + B -> C": "kf", "C -> A + B": 0.1, "C -> D": 2.0, "D -> E": "k2"},
             inputs=["A"],
             initial_value={"B": 1.0, "D": 0.5},
             )
@@ -76,15 +76,32 @@ class TestReactionsPorts(unittest.TestCase):
         R = Reactions({"-> A": 2.0, "A ->": 0.5})
         np.testing.assert_allclose(rhs(R, [3.0], [0.0]), [2.0 - 0.5*3.0])
 
+    def test_docstring_examples(self):
+        """The rate equations and the ports of the examples in the docstring."""
+        k1, k2, k3 = 1.3, 0.7, 2.1
+        R = Reactions({"A + B -> C": k1, "C -> A + B": k2, "2 C -> D": k3})
+        A, B, C = 1.5, 3.2, 0.8
+        dA = -k1*A*B + k2*C
+        np.testing.assert_allclose(
+            rhs(R, [A, B, C, 0.0], [0.0]),
+            [dA, dA, k1*A*B - k2*C - 2*k3*C**2, k3*C**2],
+            )
+
+        R = Reactions(
+            reactions={"A -> X": 1.0, "2 X + Y -> 3 X": 1.0, "B + X -> Y": "k3", "X ->": 1.0},
+            inputs=["A", "B"],
+            initial_value={"X": 1.0, "Y": 1.0},
+            )
+        self.assertEqual(list(R.input_port_labels), ["A", "B", "k3"])
+        self.assertEqual(list(R.output_port_labels), ["X", "Y"])
+
     def test_errors(self):
         with self.assertRaises(ValueError):
             Reactions({"A = B": 1.0})
         with self.assertRaises(ValueError):
             Reactions({"A + -> B": 1.0})
         with self.assertRaises(ValueError):
-            Reactions({"A <=> B": 1.0})
-        with self.assertRaises(ValueError):
-            Reactions({"A -> B": (1.0, 2.0)})
+            Reactions({"A -> B -> C": 1.0})
         with self.assertRaises(ValueError):
             Reactions({"A -> B": 1.0}, inputs=["C"])
         with self.assertRaises(ValueError):
@@ -151,7 +168,8 @@ class TestReactionsJacobian(unittest.TestCase):
         R = Reactions(
             reactions={
                 "A + Y -> X": 1.3,
-                "X + Y <=> P": (0.7, "kr"),
+                "X + Y -> P": 0.7,
+                "P -> X + Y": "kr",
                 "B + 2 X -> 3 X + Z": 2.1,
                 "2 X -> Q": 0.4,
                 "Z -> 0.5 Y": 0.9,
@@ -193,10 +211,10 @@ class TestReactionsAnalytic(unittest.TestCase):
         np.testing.assert_allclose([A, C], [A_ref, (A0 - A_ref)/2], rtol=0, atol=TOL_ANALYTIC*A0)
 
     def test_reversible(self):
-        """A <=> B relaxes exponentially with k_f + k_r to the equilibrium
-        A/B = k_r/k_f"""
+        """A -> B and B -> A relax exponentially with k_f + k_r to the
+        equilibrium A/B = k_r/k_f"""
         kf, kr, A0, B0, T = 0.8, 0.3, 2.0, 0.5, 3.0
-        R = Reactions({"A <=> B": (kf, kr)}, initial_value={"A": A0, "B": B0})
+        R = Reactions({"A -> B": kf, "B -> A": kr}, initial_value={"A": A0, "B": B0})
         A, B = simulate([R], [], R, T)
         A_eq = kr*(A0 + B0)/(kf + kr)
         A_ref = A_eq + (A0 - A_eq)*np.exp(-(kf + kr)*T)

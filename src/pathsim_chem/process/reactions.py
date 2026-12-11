@@ -17,9 +17,8 @@ __all__ = ["Reactions"]
 
 # CONSTANTS =============================================================================
 
-#arrows of irreversible and reversible reactions
-ARROW_IRREVERSIBLE = "->"
-ARROW_REVERSIBLE = "<=>"
+#arrow between the reactants and the products
+ARROW = "->"
 
 #one term of a reaction side, an optional coefficient and a species name
 TERM = re.compile(r"^\s*(\d*\.?\d+(?:[eE][-+]?\d+)?)?\s*([A-Za-z_]\w*)\s*$")
@@ -46,26 +45,14 @@ def _parse_side(side, equation):
     return coefficients
 
 
-def _parse_reaction(equation, k):
-    """Parse a reaction equation and its rate constants into a list of
-    irreversible reactions '(reactants, products, k)'. A reversible reaction
-    is the forward and the backward reaction.
+def _parse_reaction(equation):
+    """Parse a reaction equation into dicts of the reactants and the products
+    with their stoichiometric coefficients.
     """
-    if ARROW_REVERSIBLE in equation:
-        if not (isinstance(k, tuple) and len(k) == 2):
-            raise ValueError(f"reversible reaction '{equation}' needs '(k_f, k_r)' but has {k!r}")
-        left, right = equation.split(ARROW_REVERSIBLE)
-        reactants, products = _parse_side(left, equation), _parse_side(right, equation)
-        k_f, k_r = k
-        return [(reactants, products, k_f), (products, reactants, k_r)]
-
-    if ARROW_IRREVERSIBLE in equation:
-        if isinstance(k, tuple):
-            raise ValueError(f"irreversible reaction '{equation}' needs one rate constant but has {k!r}")
-        left, right = equation.split(ARROW_IRREVERSIBLE)
-        return [(_parse_side(left, equation), _parse_side(right, equation), k)]
-
-    raise ValueError(f"reaction '{equation}' has no '{ARROW_IRREVERSIBLE}' or '{ARROW_REVERSIBLE}'")
+    if equation.count(ARROW) != 1:
+        raise ValueError(f"reaction '{equation}' needs exactly one '{ARROW}'")
+    left, right = equation.split(ARROW)
+    return _parse_side(left, equation), _parse_side(right, equation)
 
 
 # BLOCKS ================================================================================
@@ -74,42 +61,89 @@ class Reactions(DynamicalSystem):
     """Chemical reaction network with mass-action kinetics.
 
     The block assembles the rate equations of the species concentrations from
-    reaction equations and rate constants. The rate of reaction :math:`j` is
-    the law of mass action
+    reaction equations and their rate constants, and integrates them as a
+    dynamical system.
+
+    Reaction equations
+    ------------------
+    A reaction equation is a string with the reactants on the left and the
+    products on the right of the arrow ``->``, for example ``"A + 2 B -> C"``.
+
+    Each side is a list of terms separated by ``+``. A term is a species name
+    with an optional stoichiometric coefficient before it, such as ``2 B`` or
+    ``2B``. The coefficient is a positive number, such as ``2``, ``0.5`` or
+    ``1e-3``, and defaults to one. A species name starts with a letter or an
+    underscore, followed by letters, digits and underscores, such as ``A``,
+    ``H2O`` or ``CO2``. Spaces around the terms are optional. A species that
+    appears twice on one side counts with the sum of its coefficients, so
+    ``"A + A -> B"`` is the same reaction as ``"2 A -> B"``.
+
+    A side can be empty. ``"-> A"`` is a source of A with the constant rate
+    :math:`k`, and ``"A ->"`` is a decay of A with the rate :math:`k [A]`.
+
+    Every reaction has one direction. A reversible reaction is written as two
+    reactions, the forward and the backward reaction, each with its own rate
+    constant, for example ``{"A + B -> C": k_f, "C -> A + B": k_r}``.
+
+    Rate constants
+    --------------
+    Every reaction equation maps to its rate constant. A number is a constant
+    rate constant. A string is the name of an input port that supplies the
+    rate constant during the simulation, for example a time dependent rate
+    constant from a ``Source`` or a temperature dependent one from a
+    ``KineticRateConstant``. Reactions with the same port name share the port.
+
+    Rate equations
+    --------------
+    The reactions are elementary, so the reaction orders are the
+    stoichiometric coefficients of the reactants. With the concentrations
+    :math:`c_i` and the coefficients :math:`\\nu_{ij}` of species :math:`i`
+    among the reactants and :math:`\\nu'_{ij}` among the products of reaction
+    :math:`j`, the rate of reaction :math:`j` is the law of mass action
 
     .. math::
 
         r_j = k_j \\prod_i c_i^{\\nu_{ij}}
 
-    with the concentrations :math:`c_i` and the stoichiometric coefficients
-    :math:`\\nu_{ij}` of the reactants. Every reaction changes a species by
-    its net stoichiometric coefficient times the rate, and the rates of change
-    of all reactions add up:
+    Every reaction changes a species by its net coefficient times the rate,
+    and the changes of all reactions add up:
 
     .. math::
 
         \\frac{d c_i}{d t} = \\sum_j (\\nu'_{ij} - \\nu_{ij}) \\, r_j
 
-    with the coefficients :math:`\\nu'_{ij}` of the products. A reversible
-    reaction is a forward reaction with :math:`k_f` and a backward reaction
-    with :math:`k_r`.
+    For example, ``{"A + B -> C": k1, "C -> A + B": k2, "2 C -> D": k3}``
+    gives the rate equations
 
-    Reactions are written as ``"A + 2 B -> C"`` and reversible reactions as
-    ``"A + B <=> C"``. A coefficient stands before its species and defaults to
-    one. A side can be empty, so ``"-> A"`` is a constant source of A and
-    ``"A ->"`` is a decay of A.
+    .. math::
 
-    A rate constant is a number, or a string that names an input port. A
-    rate constant from an input port can depend on time or on temperature,
-    for example from a ``KineticRateConstant`` block.
+        \\begin{align}
+            \\frac{d [A]}{d t} &= -k_1 [A] [B] + k_2 [C] \\\\
+            \\frac{d [B]}{d t} &= -k_1 [A] [B] + k_2 [C] \\\\
+            \\frac{d [C]}{d t} &= k_1 [A] [B] - k_2 [C] - 2 k_3 [C]^2 \\\\
+            \\frac{d [D]}{d t} &= k_3 [C]^2
+        \\end{align}
 
-    The species in ``inputs`` have imposed concentrations and are input
-    ports. All other species are states and output ports, in the order of
-    their first appearance in the reactions.
+    The block assembles the jacobian of the rate equations with respect to
+    the states analytically, for the implicit solvers.
+
+    Species and ports
+    -----------------
+    The species in ``inputs`` have imposed concentrations. They are input
+    ports and enter the rates, but they have no rate equation. All other
+    species are states with the initial concentrations from
+    ``initial_value``, and they are the output ports.
+
+    The output ports are ordered by the first appearance of the species in
+    the reactions, from the first to the last reaction and from left to right
+    within a reaction. The input ports are the species in ``inputs`` in the
+    given order, followed by the rate constant ports in the order of their
+    first appearance.
 
     All quantities are in SI units. Concentrations are in mol/m^3, and the
-    rate constant of a reaction of total order :math:`n` is in
-    (m^3/mol)^(n-1)/s.
+    rate constant of a reaction with the total reactant order :math:`n` is in
+    (m^3/mol)^(n-1)/s, so the rate constant of a source ``"-> A"`` is in
+    mol/(m^3 s).
 
     Example
     -------
@@ -130,12 +164,14 @@ class Reactions(DynamicalSystem):
             initial_value={"X": 1.0, "Y": 1.0},
         )
 
+    The input ports are ``A``, ``B`` and ``k3``, and the output ports are
+    ``X`` and ``Y``.
+
     Parameters
     ----------
-    reactions : dict[str, float | str | tuple]
-        Reaction equations and their rate constants. An irreversible reaction
-        has one rate constant and a reversible reaction has ``(k_f, k_r)``.
-        A rate constant is a number or the name of an input port.
+    reactions : dict[str, float | str]
+        Reaction equations and their rate constants. A rate constant is a
+        number or the name of an input port.
     inputs : list[str]
         Species with imposed concentrations, which are input ports [mol/m^3].
     initial_value : dict[str, float]
@@ -153,8 +189,8 @@ class Reactions(DynamicalSystem):
         inputs = list(inputs or [])
         initial_value = dict(initial_value or {})
 
-        #irreversible reactions, a reversible reaction is two of them
-        parsed = [r for eq, k in reactions.items() for r in _parse_reaction(eq, k)]
+        #reactants, products and rate constant of every reaction
+        parsed = [(*_parse_reaction(eq), k) for eq, k in reactions.items()]
         if not parsed:
             raise ValueError("'reactions' is empty")
 
