@@ -76,22 +76,16 @@ class Reactions(DynamicalSystem):
     underscore, followed by letters, digits and underscores, such as ``A``,
     ``H2O`` or ``CO2``. Spaces around the terms are optional. A species that
     appears twice on one side counts with the sum of its coefficients, so
-    ``"A + A -> B"`` is the same reaction as ``"2 A -> B"``.
+    ``"A + A -> B"`` is the same reaction as ``"2 A -> B"``. A species can
+    appear on both sides, as in the autocatalytic reaction ``"X -> 2 X"``.
 
-    A side can be empty. ``"-> A"`` is a source of A with the constant rate
-    :math:`k`, and ``"A ->"`` is a decay of A with the rate :math:`k [A]`.
+    A side can be empty. ``"-> A"`` is an internal source of A with the
+    constant rate :math:`k`, and ``"A ->"`` is an internal decay of A with
+    the rate :math:`k [A]`.
 
     Every reaction has one direction. A reversible reaction is written as two
     reactions, the forward and the backward reaction, each with its own rate
     constant, for example ``{"A + B -> C": k_f, "C -> A + B": k_r}``.
-
-    Rate constants
-    --------------
-    Every reaction equation maps to its rate constant. A number is a constant
-    rate constant. A string is the name of an input port that supplies the
-    rate constant during the simulation, for example a time dependent rate
-    constant from a ``Source`` or a temperature dependent one from a
-    ``KineticRateConstant``. Reactions with the same port name share the port.
 
     Rate equations
     --------------
@@ -105,12 +99,13 @@ class Reactions(DynamicalSystem):
 
         r_j = k_j \\prod_i c_i^{\\nu_{ij}}
 
-    Every reaction changes a species by its net coefficient times the rate,
-    and the changes of all reactions add up:
+    Every reaction changes a species by its net coefficient times the rate.
+    The changes of all reactions and the external source rate :math:`s_i`
+    from the input of the species add up:
 
     .. math::
 
-        \\frac{d c_i}{d t} = \\sum_j (\\nu'_{ij} - \\nu_{ij}) \\, r_j
+        \\frac{d c_i}{d t} = \\sum_j (\\nu'_{ij} - \\nu_{ij}) \\, r_j + s_i
 
     For example, ``{"A + B -> C": k1, "C -> A + B": k2, "2 C -> D": k3}``
     gives the rate equations
@@ -118,172 +113,111 @@ class Reactions(DynamicalSystem):
     .. math::
 
         \\begin{align}
-            \\frac{d [A]}{d t} &= -k_1 [A] [B] + k_2 [C] \\\\
-            \\frac{d [B]}{d t} &= -k_1 [A] [B] + k_2 [C] \\\\
-            \\frac{d [C]}{d t} &= k_1 [A] [B] - k_2 [C] - 2 k_3 [C]^2 \\\\
-            \\frac{d [D]}{d t} &= k_3 [C]^2
+            \\frac{d [A]}{d t} &= -k_1 [A] [B] + k_2 [C] + s_A \\\\
+            \\frac{d [B]}{d t} &= -k_1 [A] [B] + k_2 [C] + s_B \\\\
+            \\frac{d [C]}{d t} &= k_1 [A] [B] - k_2 [C] - 2 k_3 [C]^2 + s_C \\\\
+            \\frac{d [D]}{d t} &= k_3 [C]^2 + s_D
         \\end{align}
 
     The block assembles the jacobian of the rate equations with respect to
-    the states analytically, for the implicit solvers.
+    the concentrations analytically, for the implicit solvers.
 
-    Species and ports
-    -----------------
-    The species in ``inputs`` have imposed concentrations. They are input
-    ports and enter the rates, but they have no rate equation. All other
-    species are states with the initial concentrations from
-    ``initial_value``, and they are the output ports.
+    Inputs and outputs
+    ------------------
+    Every species has an input port with its external source rate
+    :math:`s_i`, which is zero if the port is not connected, and an output
+    port with its concentration. Both ports carry the name of the species.
+    The ports are ordered by the first appearance of the species in the
+    reactions, from the first to the last reaction and from left to right
+    within a reaction.
 
-    The output ports are ordered by the first appearance of the species in
-    the reactions, from the first to the last reaction and from left to right
-    within a reaction. The input ports are the species in ``inputs`` in the
-    given order, followed by the rate constant ports in the order of their
-    first appearance.
-
-    All quantities are in SI units. Concentrations are in mol/m^3, and the
-    rate constant of a reaction with the total reactant order :math:`n` is in
-    (m^3/mol)^(n-1)/s, so the rate constant of a source ``"-> A"`` is in
-    mol/(m^3 s).
+    All quantities are in SI units. Concentrations are in mol/m^3, source
+    rates are in mol/(m^3 s), and the rate constant of a reaction with the
+    total reactant order :math:`n` is in (m^3/mol)^(n-1)/s.
 
     Example
     -------
-    The Brusselator with the imposed concentrations of A and B and a rate
-    constant ``k3`` from an input port. The products D and E do not react,
-    so they are left out of the equations and are not states:
+    The Brusselator with the constant concentrations [A] and [B] in the rate
+    constants. The products D and E do not react, so they are left out:
 
     .. code-block:: python
 
         Reactions(
             reactions={
-                "A -> X": 1.0,
-                "2 X + Y -> 3 X": 1.0,
-                "B + X -> Y": "k3",
-                "X ->": 1.0,
+                "-> X": k1 * A,
+                "2 X + Y -> 3 X": k2,
+                "X -> Y": k3 * B,
+                "X ->": k4,
             },
-            inputs=["A", "B"],
             initial_value={"X": 1.0, "Y": 1.0},
         )
 
-    The input ports are ``A``, ``B`` and ``k3``, and the output ports are
-    ``X`` and ``Y``.
-
     Parameters
     ----------
-    reactions : dict[str, float | str]
-        Reaction equations and their rate constants. A rate constant is a
-        number or the name of an input port.
-    inputs : list[str]
-        Species with imposed concentrations, which are input ports [mol/m^3].
+    reactions : dict[str, float]
+        Reaction equations and their rate constants.
     initial_value : dict[str, float]
-        Initial concentrations of the species that are states [mol/m^3].
-        Species that are not listed start at zero.
+        Initial concentrations of the species [mol/m^3]. Species that are not
+        listed start at zero.
 
     Attributes
     ----------
     species : list[str]
-        Species that are states, in the order of the output ports.
+        Species in the order of the ports and the states.
     """
 
-    def __init__(self, reactions, inputs=None, initial_value=None):
+    def __init__(self, reactions, initial_value=None):
 
-        inputs = list(inputs or [])
-        initial_value = dict(initial_value or {})
-
-        #reactants, products and rate constant of every reaction
-        parsed = [(*_parse_reaction(eq), k) for eq, k in reactions.items()]
-        if not parsed:
+        if not reactions:
             raise ValueError("'reactions' is empty")
 
-        #all species in order of appearance
-        names = []
-        for reactants, products, _ in parsed:
-            for name in (*reactants, *products):
-                if name not in names:
-                    names.append(name)
+        parsed = [_parse_reaction(equation) for equation in reactions]
 
-        for name in inputs:
-            if name not in names:
-                raise ValueError(f"input species '{name}' is not in any reaction")
-        self.species = [name for name in names if name not in inputs]
-        if not self.species:
-            raise ValueError("all species are inputs, so the block has no states")
+        #species in the order of their first appearance
+        self.species = list(dict.fromkeys(
+            name for reactants, products in parsed for name in (*reactants, *products)
+            ))
+
+        initial_value = initial_value or {}
         for name in initial_value:
             if name not in self.species:
-                raise ValueError(f"'initial_value' has '{name}', which is not a state species")
+                raise ValueError(f"'initial_value' has '{name}', which is in no reaction")
 
-        #rate constants from input ports, in order of appearance
-        rate_ports = []
-        for _, _, k in parsed:
-            if isinstance(k, str) and k not in rate_ports:
-                rate_ports.append(k)
-        for name in rate_ports:
-            if name in names:
-                raise ValueError(f"rate constant port '{name}' has the name of a species")
+        #every species has a source rate input and a concentration output
+        self.input_port_labels = {name: i for i, name in enumerate(self.species)}
+        self.output_port_labels = dict(self.input_port_labels)
 
-        #ports, the species with imposed concentration and the rate constants
-        port_names = inputs + rate_ports
-        self.input_port_labels = {name: i for i, name in enumerate(port_names)}
-        self.output_port_labels = {name: i for i, name in enumerate(self.species)}
+        #reaction orders and product coefficients, reactions x species
+        index = self.input_port_labels
+        orders = np.zeros((len(parsed), len(self.species)))
+        products = np.zeros_like(orders)
+        for j, (reac, prod) in enumerate(parsed):
+            for name, nu in reac.items():
+                orders[j, index[name]] = nu
+            for name, nu in prod.items():
+                products[j, index[name]] = nu
 
-        #concentrations are the imposed species and then the states
-        order = inputs + self.species
-        index = {name: i for i, name in enumerate(order)}
-        n_in, n_c, n_r = len(inputs), len(order), len(parsed)
+        #net stoichiometry, species x reactions
+        net = (products - orders).T
 
-        #reactant orders and net stoichiometry, species x reactions
-        orders = np.zeros((n_c, n_r))
-        net = np.zeros((n_c, n_r))
-        for j, (reactants, products, _) in enumerate(parsed):
-            for name, nu in reactants.items():
-                orders[index[name], j] = nu
-                net[index[name], j] -= nu
-            for name, nu in products.items():
-                net[index[name], j] += nu
-
-        #rate equations of the states only
-        net_states = net[n_in:]
-
-        #constant rate constants and the ports of the others
-        k_const = np.array([0.0 if isinstance(k, str) else float(k) for *_, k in parsed])
-        k_port = [(j, port_names.index(k)) for j, (*_, k) in enumerate(parsed) if isinstance(k, str)]
-
-        def _rate_constants(u):
-            k = k_const.copy()
-            for j, p in k_port:
-                k[j] = u[p]
-            return k
-
-        def _concentrations(x, u):
-            return np.concatenate([u[:n_in], np.atleast_1d(x)])
+        k = np.array([float(k) for k in reactions.values()])
 
         def _fn_d(x, u, t):
-            c = _concentrations(x, u)
-            rates = _rate_constants(u) * np.prod(c[:, None]**orders, axis=0)
-            return net_states @ rates
+            rates = k * np.prod(x**orders, axis=1)
+            return net @ rates + u
 
-        #jacobian, rates differentiated with respect to the states
         def _jc_d(x, u, t):
-            c = _concentrations(x, u)
-            k = _rate_constants(u)
-            powers = c[:, None]**orders
-            drates = np.zeros((n_r, n_c - n_in))
-            for i in range(n_in, n_c):
-                reacts = orders[i] > 0
-                if not reacts.any():
-                    continue
+            powers = x**orders
+            drates = np.empty_like(orders)
+            for i, nu in enumerate(orders.T):
                 factors = powers.copy()
-                factors[i, reacts] = orders[i, reacts] * c[i]**(orders[i, reacts] - 1)
-                factors[i, ~reacts] = 0.0
-                drates[:, i - n_in] = k * np.prod(factors, axis=0)
-            return net_states @ drates
-
-        #outputs are the concentrations of the states
-        def _fn_a(x, u, t):
-            return np.atleast_1d(x).copy()
+                factors[:, i] = nu * np.power(x[i], nu - 1, where=nu > 0, out=np.zeros_like(nu))
+                drates[:, i] = k * np.prod(factors, axis=1)
+            return net @ drates
 
         super().__init__(
             func_dyn=_fn_d,
             jac_dyn=_jc_d,
-            func_alg=_fn_a,
+            func_alg=lambda x, u, t: x.copy(),
             initial_value=np.array([float(initial_value.get(name, 0.0)) for name in self.species]),
         )

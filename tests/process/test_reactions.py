@@ -11,7 +11,7 @@ import unittest
 import numpy as np
 
 from pathsim import Simulation, Connection
-from pathsim.blocks import Constant, Source
+from pathsim.blocks import Constant
 from pathsim.solvers import RKCK54
 
 from pathsim_chem.process import Reactions
@@ -34,13 +34,15 @@ TOL_FD = 1e-7
 
 # HELPERS ==============================================================================
 
-def rhs(block, x, u):
-    """Right hand side of the block at states 'x' and inputs 'u'."""
-    return block.op_dyn(np.asarray(x, dtype=float), np.asarray(u, dtype=float), 0.0)
+def rhs(block, x, u=None):
+    """Right hand side of the block at concentrations 'x' and source rates 'u'."""
+    x = np.asarray(x, dtype=float)
+    u = np.zeros_like(x) if u is None else np.asarray(u, dtype=float)
+    return block.op_dyn(x, u, 0.0)
 
 
 def simulate(blocks, connections, block, duration):
-    """Simulate to 'duration' and return the states of 'block'."""
+    """Simulate to 'duration' and return the concentrations of 'block'."""
     sim = Simulation(
         blocks, connections, Solver=RKCK54,
         tolerance_lte_abs=TOL_LTE, tolerance_lte_rel=TOL_LTE, log=False,
@@ -51,65 +53,57 @@ def simulate(blocks, connections, block, duration):
 
 # TESTS ================================================================================
 
-class TestReactionsPorts(unittest.TestCase):
-    """Ports, states and initial values from the reactions."""
+class TestReactionsEquations(unittest.TestCase):
+    """Species, ports and rate equations from the reaction equations."""
 
     def test_ports(self):
         R = Reactions(
-            reactions={"A + B -> C": "kf", "C -> A + B": 0.1, "C -> D": 2.0, "D -> E": "k2"},
-            inputs=["A"],
+            reactions={"A + B -> C": 0.5, "C -> A + B": 0.1, "C -> D": 2.0},
             initial_value={"B": 1.0, "D": 0.5},
             )
-        self.assertEqual(R.species, ["B", "C", "D", "E"])
-        self.assertEqual(R.input_port_labels, {"A": 0, "kf": 1, "k2": 2})
-        self.assertEqual(R.output_port_labels, {"B": 0, "C": 1, "D": 2, "E": 3})
-        np.testing.assert_array_equal(R.initial_value, [1.0, 0.0, 0.5, 0.0])
+        self.assertEqual(R.species, ["A", "B", "C", "D"])
+        self.assertEqual(R.input_port_labels, {"A": 0, "B": 1, "C": 2, "D": 3})
+        self.assertEqual(R.output_port_labels, {"A": 0, "B": 1, "C": 2, "D": 3})
+        np.testing.assert_array_equal(R.initial_value, [0.0, 1.0, 0.0, 0.5])
 
     def test_coefficients(self):
         """Coefficients before the species, with or without space, add up for
         a species that appears twice on one side."""
-        R = Reactions({"A + A -> 0.5 B + 1.5B": 3.0}, initial_value={"A": 2.0})
-        np.testing.assert_allclose(rhs(R, [2.0, 0.0], [0.0]), [-2*3.0*4.0, 2.0*3.0*4.0])
+        R = Reactions({"A + A -> 0.5 B + 1.5B": 3.0})
+        np.testing.assert_allclose(rhs(R, [2.0, 0.0]), [-2*3.0*4.0, 2*3.0*4.0])
 
-    def test_empty_sides(self):
-        """'-> A' is a constant source and 'A ->' is a decay."""
+    def test_internal_source_and_decay(self):
+        """'-> A' is a source with rate k and 'A ->' a decay with rate k [A]."""
         R = Reactions({"-> A": 2.0, "A ->": 0.5})
-        np.testing.assert_allclose(rhs(R, [3.0], [0.0]), [2.0 - 0.5*3.0])
+        np.testing.assert_allclose(rhs(R, [3.0]), [2.0 - 0.5*3.0])
 
-    def test_docstring_examples(self):
-        """The rate equations and the ports of the examples in the docstring."""
+    def test_external_source(self):
+        """The input of a species adds its source rate."""
+        R = Reactions({"A -> B": 0.5})
+        np.testing.assert_allclose(rhs(R, [3.0, 1.0], [0.2, -0.1]), [-1.5 + 0.2, 1.5 - 0.1])
+
+    def test_docstring_example(self):
         k1, k2, k3 = 1.3, 0.7, 2.1
         R = Reactions({"A + B -> C": k1, "C -> A + B": k2, "2 C -> D": k3})
         A, B, C = 1.5, 3.2, 0.8
+        s = np.array([0.1, 0.2, 0.3, 0.4])
         dA = -k1*A*B + k2*C
         np.testing.assert_allclose(
-            rhs(R, [A, B, C, 0.0], [0.0]),
-            [dA, dA, k1*A*B - k2*C - 2*k3*C**2, k3*C**2],
+            rhs(R, [A, B, C, 0.0], s),
+            np.array([dA, dA, k1*A*B - k2*C - 2*k3*C**2, k3*C**2]) + s,
             )
-
-        R = Reactions(
-            reactions={"A -> X": 1.0, "2 X + Y -> 3 X": 1.0, "B + X -> Y": "k3", "X ->": 1.0},
-            inputs=["A", "B"],
-            initial_value={"X": 1.0, "Y": 1.0},
-            )
-        self.assertEqual(list(R.input_port_labels), ["A", "B", "k3"])
-        self.assertEqual(list(R.output_port_labels), ["X", "Y"])
 
     def test_errors(self):
         with self.assertRaises(ValueError):
             Reactions({"A = B": 1.0})
         with self.assertRaises(ValueError):
-            Reactions({"A + -> B": 1.0})
-        with self.assertRaises(ValueError):
             Reactions({"A -> B -> C": 1.0})
         with self.assertRaises(ValueError):
-            Reactions({"A -> B": 1.0}, inputs=["C"])
+            Reactions({"A + -> B": 1.0})
         with self.assertRaises(ValueError):
-            Reactions({"A -> B": 1.0}, inputs=["A", "B"])
+            Reactions({"0 A -> B": 1.0})
         with self.assertRaises(ValueError):
-            Reactions({"A -> B": 1.0}, inputs=["A"], initial_value={"A": 1.0})
-        with self.assertRaises(ValueError):
-            Reactions({"A -> B": "A"})
+            Reactions({"A -> B": 1.0}, initial_value={"C": 1.0})
         with self.assertRaises(ValueError):
             Reactions({})
 
@@ -117,46 +111,41 @@ class TestReactionsPorts(unittest.TestCase):
 class TestReactionsTextbook(unittest.TestCase):
     """Rate equations of the Brusselator and the Oregonator from the chapter
     'Chemical reactions' of the open textbook 'Mathematical Modeling'
-    (University of Arizona), with distinct rate constants."""
+    (University of Arizona), with distinct rate constants and the constant
+    concentrations [A] and [B] in the rate constants."""
 
     def test_brusselator(self):
-        k1, k2, k3, k4 = 1.3, 0.7, 2.1, 0.4
-        R = Reactions(
-            reactions={
-                "A -> X": k1,
-                "2 X + Y -> 3 X": k2,
-                "B + X -> Y + D": k3,
-                "X -> E": k4,
-                },
-            inputs=["A", "B"],
-            )
-        self.assertEqual(R.species, ["X", "Y", "D", "E"])
+        k1, k2, k3, k4, A, B = 1.3, 0.7, 2.1, 0.4, 1.5, 3.2
+        R = Reactions({
+            "-> X": k1*A,
+            "2 X + Y -> 3 X": k2,
+            "X -> Y": k3*B,
+            "X ->": k4,
+            })
+        self.assertEqual(R.species, ["X", "Y"])
 
-        A, B, X, Y = 1.5, 3.2, 0.8, 1.7
+        X, Y = 0.8, 1.7
         dX = k1*A + k2*X**2*Y - k3*B*X - k4*X
         dY = -k2*X**2*Y + k3*B*X
-        np.testing.assert_allclose(rhs(R, [X, Y, 0.0, 0.0], [A, B]), [dX, dY, k3*B*X, k4*X])
+        np.testing.assert_allclose(rhs(R, [X, Y]), [dX, dY])
 
     def test_oregonator(self):
-        k1, k2, k3, k4, k5, f = 1.3, 0.7, 2.1, 0.4, 0.9, 0.5
-        R = Reactions(
-            reactions={
-                "A + Y -> X": k1,
-                "X + Y -> P": k2,
-                "B + X -> 2 X + Z": k3,
-                "2 X -> Q": k4,
-                f"Z -> {f} Y": k5,
-                },
-            inputs=["A", "B"],
-            )
+        k1, k2, k3, k4, k5, f, A, B = 1.3, 0.7, 2.1, 0.4, 0.9, 0.5, 1.5, 3.2
+        R = Reactions({
+            "Y -> X": k1*A,
+            "X + Y -> P": k2,
+            "X -> 2 X + Z": k3*B,
+            "2 X -> Q": k4,
+            f"Z -> {f} Y": k5,
+            })
         self.assertEqual(R.species, ["Y", "X", "P", "Z", "Q"])
 
-        A, B, X, Y, Z = 1.5, 3.2, 0.8, 1.7, 0.6
+        X, Y, Z = 0.8, 1.7, 0.6
         dX = k1*A*Y - k2*X*Y + k3*B*X - 2*k4*X**2
         dY = -k1*A*Y - k2*X*Y + k5*f*Z
         dZ = k3*B*X - k5*Z
         np.testing.assert_allclose(
-            rhs(R, [Y, X, 0.0, Z, 0.0], [A, B]),
+            rhs(R, [Y, X, 0.0, Z, 0.0]),
             [dY, dX, k2*X*Y, dZ, k4*X**2],
             )
 
@@ -165,30 +154,34 @@ class TestReactionsJacobian(unittest.TestCase):
     """Analytic jacobian against central differences of the rate equations."""
 
     def test_jacobian(self):
-        R = Reactions(
-            reactions={
-                "A + Y -> X": 1.3,
-                "X + Y -> P": 0.7,
-                "P -> X + Y": "kr",
-                "B + 2 X -> 3 X + Z": 2.1,
-                "2 X -> Q": 0.4,
-                "Z -> 0.5 Y": 0.9,
-                "-> Y": 0.2,
-                },
-            inputs=["A", "B"],
-            )
+        R = Reactions({
+            "Y -> X": 1.3,
+            "X + Y -> P": 0.7,
+            "P -> X + Y": 0.35,
+            "2 X -> 3 X + Z": 2.1,
+            "2 X -> Q": 0.4,
+            "Z -> 0.5 Y": 0.9,
+            "-> Y": 0.2,
+            "Q ->": 0.6,
+            })
         x = np.array([1.7, 0.8, 0.3, 0.6, 0.1])
-        u = np.array([1.5, 3.2, 0.35])
+        u = np.array([0.1, 0.2, 0.3, 0.4, 0.5])
 
         J = R.op_dyn.jac_x(x, u, 0.0)
         J_fd = np.zeros_like(J)
         for i in range(len(x)):
-            h = FD_STEP * x[i]
             dx = np.zeros_like(x)
-            dx[i] = h
-            J_fd[:, i] = (rhs(R, x + dx, u) - rhs(R, x - dx, u)) / (2*h)
+            dx[i] = FD_STEP * x[i]
+            J_fd[:, i] = (rhs(R, x + dx, u) - rhs(R, x - dx, u)) / (2*dx[i])
 
         np.testing.assert_allclose(J, J_fd, rtol=TOL_FD, atol=TOL_FD*np.abs(J).max())
+
+    def test_jacobian_zero_concentration(self):
+        """The jacobian is finite where a reactant has zero concentration."""
+        R = Reactions({"A + B -> C": 0.5, "2 A -> D": 0.3})
+        J = R.op_dyn.jac_x(np.array([0.0, 2.0, 0.0, 0.0]), np.zeros(4), 0.0)
+        np.testing.assert_allclose(J[:, 0], [-0.5*2.0, -0.5*2.0, 0.5*2.0, 0.0])
+        np.testing.assert_allclose(J[:, 1], [0.0, 0.0, 0.0, 0.0])
 
 
 class TestReactionsAnalytic(unittest.TestCase):
@@ -220,23 +213,15 @@ class TestReactionsAnalytic(unittest.TestCase):
         A_ref = A_eq + (A0 - A_eq)*np.exp(-(kf + kr)*T)
         np.testing.assert_allclose([A, B], [A_ref, A0 + B0 - A_ref], rtol=0, atol=TOL_ANALYTIC*A0)
 
-    def test_rate_constant_port(self):
-        """A -> B with k = a t from an input port, A = A0 exp(-a t^2 / 2)"""
-        a, A0, T = 0.5, 2.0, 2.0
-        R = Reactions({"A -> B": "k"}, initial_value={"A": A0})
-        S = Source(lambda t: a*t)
-        A, B = simulate([R, S], [Connection(S, R["k"])], R, T)
-        A_ref = A0*np.exp(-a*T**2/2)
-        np.testing.assert_allclose([A, B], [A_ref, A0 - A_ref], rtol=0, atol=TOL_ANALYTIC*A0)
-
-    def test_input_species(self):
-        """A + B -> C with imposed A, B = B0 exp(-k A t)"""
-        k, A, B0, T = 0.4, 1.5, 2.0, 3.0
-        R = Reactions({"A + B -> C": k}, inputs=["A"], initial_value={"B": B0})
-        C_A = Constant(A)
-        B, C = simulate([R, C_A], [Connection(C_A, R["A"])], R, T)
-        B_ref = B0*np.exp(-k*A*T)
-        np.testing.assert_allclose([B, C], [B_ref, B0 - B_ref], rtol=0, atol=TOL_ANALYTIC*B0)
+    def test_external_source(self):
+        """A -> with the source rate s at the input, A relaxes exponentially
+        with k to s/k"""
+        k, s, A0, T = 0.8, 0.6, 2.0, 3.0
+        R = Reactions({"A ->": k}, initial_value={"A": A0})
+        S = Constant(s)
+        (A,) = simulate([R, S], [Connection(S, R["A"])], R, T)
+        A_ref = s/k + (A0 - s/k)*np.exp(-k*T)
+        np.testing.assert_allclose(A, A_ref, rtol=0, atol=TOL_ANALYTIC*A0)
 
 
 # RUN TESTS LOCALLY ====================================================================
