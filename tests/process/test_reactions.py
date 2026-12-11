@@ -82,7 +82,8 @@ class TestReactionsEquations(unittest.TestCase):
         R = Reactions({"A -> B": 0.5})
         np.testing.assert_allclose(rhs(R, [3.0, 1.0], [0.2, -0.1]), [-1.5 + 0.2, 1.5 - 0.1])
 
-    def test_docstring_example(self):
+    def test_reversible_pair(self):
+        """A reversible reaction as forward and backward reaction."""
         k1, k2, k3 = 1.3, 0.7, 2.1
         R = Reactions({"A + B -> C": k1, "C -> A + B": k2, "2 C -> D": k3})
         A, B, C = 1.5, 3.2, 0.8
@@ -91,6 +92,18 @@ class TestReactionsEquations(unittest.TestCase):
         np.testing.assert_allclose(
             rhs(R, [A, B, C, 0.0], s),
             np.array([dA, dA, k1*A*B - k2*C - 2*k3*C**2, k3*C**2]) + s,
+            )
+
+    def test_docstring_example(self):
+        """The Brusselator of the docstring and its rate equations."""
+        R = Reactions(
+            reactions={"-> X": 1.0, "2 X + Y -> 3 X": 1.0, "X -> Y": 3.0, "X ->": 1.0},
+            initial_value={"X": 1.0, "Y": 1.0},
+            )
+        X, Y, s = 0.8, 1.7, np.array([0.1, 0.2])
+        np.testing.assert_allclose(
+            rhs(R, [X, Y], s),
+            np.array([1 + X**2*Y - 3*X - X, -X**2*Y + 3*X]) + s,
             )
 
     def test_errors(self):

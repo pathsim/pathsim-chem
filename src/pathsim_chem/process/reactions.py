@@ -60,91 +60,37 @@ def _parse_reaction(equation):
 class Reactions(DynamicalSystem):
     """Chemical reaction network with mass-action kinetics.
 
-    The block assembles the rate equations of the species concentrations from
-    reaction equations and their rate constants, and integrates them as a
-    dynamical system.
-
-    Reaction equations
-    ------------------
-    A reaction equation is a string with the reactants on the left and the
-    products on the right of the arrow ``->``, for example ``"A + 2 B -> C"``.
-
-    Each side is a list of terms separated by ``+``. A term is a species name
-    with an optional stoichiometric coefficient before it, such as ``2 B`` or
-    ``2B``. The coefficient is a positive number, such as ``2``, ``0.5`` or
-    ``1e-3``, and defaults to one. A species name starts with a letter or an
-    underscore, followed by letters, digits and underscores, such as ``A``,
-    ``H2O`` or ``CO2``. Spaces around the terms are optional. A species that
-    appears twice on one side counts with the sum of its coefficients, so
-    ``"A + A -> B"`` is the same reaction as ``"2 A -> B"``. A species can
-    appear on both sides, as in the autocatalytic reaction ``"X -> 2 X"``.
-
-    A side can be empty. ``"-> A"`` is an internal source of A with the
-    constant rate :math:`k`, and ``"A ->"`` is an internal decay of A with
-    the rate :math:`k [A]`.
-
-    Every reaction has one direction. A reversible reaction is written as two
-    reactions, the forward and the backward reaction, each with its own rate
-    constant, for example ``{"A + B -> C": k_f, "C -> A + B": k_r}``.
-
-    Rate equations
-    --------------
-    The reactions are elementary, so the reaction orders are the
-    stoichiometric coefficients of the reactants. With the concentrations
-    :math:`c_i` and the coefficients :math:`\\nu_{ij}` of species :math:`i`
-    among the reactants and :math:`\\nu'_{ij}` among the products of reaction
-    :math:`j`, the rate of reaction :math:`j` is the law of mass action
-
     .. math::
 
-        r_j = k_j \\prod_i c_i^{\\nu_{ij}}
+        \\frac{d c_i}{d t} = \\sum_j (\\nu'_{ij} - \\nu_{ij}) \\, k_j \\prod_l c_l^{\\nu_{lj}} + s_i
 
-    Every reaction changes a species by its net coefficient times the rate.
-    The changes of all reactions and the external source rate :math:`s_i`
-    from the input of the species add up:
+    where `c` are the concentrations of the species, `k` the rate constants,
+    `nu` and `nu'` the stoichiometric coefficients of the reactants and the
+    products, and `s` the external source rates. The reactions are elementary,
+    so the reaction orders are the coefficients of the reactants. The block
+    assembles these equations and their jacobian from the reaction equations.
 
-    .. math::
+    A reaction is written as ``"A + 2 B -> C"``. Each species has an optional
+    positive coefficient before it, which defaults to one, and its name starts
+    with a letter or an underscore, such as ``H2O``. An empty side gives an
+    internal source ``"-> A"`` with the rate `k` or an internal decay
+    ``"A ->"`` with the rate `k [A]`. A reversible reaction is written as its
+    forward and its backward reaction.
 
-        \\frac{d c_i}{d t} = \\sum_j (\\nu'_{ij} - \\nu_{ij}) \\, r_j + s_i
-
-    For example, ``{"A + B -> C": k1, "C -> A + B": k2, "2 C -> D": k3}``
-    gives the rate equations
-
-    .. math::
-
-        \\begin{align}
-            \\frac{d [A]}{d t} &= -k_1 [A] [B] + k_2 [C] + s_A \\\\
-            \\frac{d [B]}{d t} &= -k_1 [A] [B] + k_2 [C] + s_B \\\\
-            \\frac{d [C]}{d t} &= k_1 [A] [B] - k_2 [C] - 2 k_3 [C]^2 + s_C \\\\
-            \\frac{d [D]}{d t} &= k_3 [C]^2 + s_D
-        \\end{align}
-
-    The block assembles the jacobian of the rate equations with respect to
-    the concentrations analytically, for the implicit solvers.
-
-    Inputs and outputs
-    ------------------
-    Every species has an input port with its external source rate
-    :math:`s_i`, which is zero if the port is not connected, and an output
-    port with its concentration. Both ports carry the name of the species.
-    The ports are ordered by the first appearance of the species in the
-    reactions, from the first to the last reaction and from left to right
-    within a reaction.
-
-    All quantities are in SI units. Concentrations are in mol/m^3, source
-    rates are in mol/(m^3 s), and the rate constant of a reaction with the
-    total reactant order :math:`n` is in (m^3/mol)^(n-1)/s.
+    Every species has an input with its source rate `s` and an output with its
+    concentration. Both are named after the species and ordered by its first
+    appearance in the reactions. Concentrations are in mol/m^3, source rates
+    in mol/(m^3 s), and the rate constant of a reaction of total order `n` is
+    in (m^3/mol)^(n-1)/s.
 
     Example
     -------
     The Brusselator with all rate constants equal to one and the constant
-    concentrations [A] = 1 and [B] = 3, which are part of the rate constants
-    of the reactions with A and B. The products D and E do not react, so
-    they are left out:
+    concentrations [A] = 1 and [B] = 3 in the rate constants:
 
     .. code-block:: python
 
-        Reactions(
+        R = Reactions(
             reactions={
                 "-> X": 1.0,            # A -> X with k_1 [A]
                 "2 X + Y -> 3 X": 1.0,
@@ -154,18 +100,26 @@ class Reactions(DynamicalSystem):
             initial_value={"X": 1.0, "Y": 1.0},
         )
 
+    gives the rate equations
+
+    .. math::
+
+        \\begin{align}
+            \\frac{d [X]}{d t} &= 1 + [X]^2 [Y] - 3 [X] - [X] + s_X \\\\
+            \\frac{d [Y]}{d t} &= -[X]^2 [Y] + 3 [X] + s_Y
+        \\end{align}
+
     Parameters
     ----------
     reactions : dict[str, float]
-        Reaction equations and their rate constants.
-    initial_value : dict[str, float]
-        Initial concentrations of the species [mol/m^3]. Species that are not
-        listed start at zero.
+        reaction equations and their rate constants
+    initial_value : dict[str, float], None
+        initial concentrations, species that are not listed start at zero
 
     Attributes
     ----------
     species : list[str]
-        Species in the order of the ports and the states.
+        species in the order of the states, inputs and outputs
     """
 
     def __init__(self, reactions, initial_value=None):
