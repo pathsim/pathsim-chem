@@ -13,3 +13,4 @@ from .pfr import *
 from .mixer import *
 from .valve import *
 from .heater import *
+from .reactions import *
