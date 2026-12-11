@@ -137,17 +137,19 @@ class Reactions(DynamicalSystem):
 
     Example
     -------
-    The Brusselator with the constant concentrations [A] and [B] in the rate
-    constants. The products D and E do not react, so they are left out:
+    The Brusselator with all rate constants equal to one and the constant
+    concentrations [A] = 1 and [B] = 3, which are part of the rate constants
+    of the reactions with A and B. The products D and E do not react, so
+    they are left out:
 
     .. code-block:: python
 
         Reactions(
             reactions={
-                "-> X": k1 * A,
-                "2 X + Y -> 3 X": k2,
-                "X -> Y": k3 * B,
-                "X ->": k4,
+                "-> X": 1.0,            # A -> X with k_1 [A]
+                "2 X + Y -> 3 X": 1.0,
+                "X -> Y": 3.0,          # B + X -> Y + D with k_3 [B]
+                "X ->": 1.0,            # X -> E
             },
             initial_value={"X": 1.0, "Y": 1.0},
         )
