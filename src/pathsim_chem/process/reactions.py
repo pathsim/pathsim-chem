@@ -60,22 +60,29 @@ def _parse_reaction(equation):
 class Reactions(DynamicalSystem):
     """Chemical reaction network with mass-action kinetics.
 
+    Each reaction is a string that maps to its rate constant, so the reaction
+
+    .. math::
+
+        A + 2 B \\xrightarrow{k} C
+
+    is ``{"A + 2 B -> C": k}``. Each species has an optional positive
+    coefficient before it, which defaults to one, and its name starts with a
+    letter or an underscore, such as ``H2O``. An empty side gives an internal
+    source ``"-> A"`` with the rate `k` or an internal decay ``"A ->"`` with
+    the rate `k [A]`. A reversible reaction is written as its forward and its
+    backward reaction.
+
+    The reactions are elementary, so the reaction orders are the coefficients
+    of the reactants. The block assembles the rate equations
+
     .. math::
 
         \\frac{d c_i}{d t} = \\sum_j (\\nu'_{ij} - \\nu_{ij}) \\, k_j \\prod_l c_l^{\\nu_{lj}} + s_i
 
-    where `c` are the concentrations of the species, `k` the rate constants,
-    `nu` and `nu'` the stoichiometric coefficients of the reactants and the
-    products, and `s` the external source rates. The reactions are elementary,
-    so the reaction orders are the coefficients of the reactants. The block
-    assembles these equations and their jacobian from the reaction equations.
-
-    A reaction is written as ``"A + 2 B -> C"``. Each species has an optional
-    positive coefficient before it, which defaults to one, and its name starts
-    with a letter or an underscore, such as ``H2O``. An empty side gives an
-    internal source ``"-> A"`` with the rate `k` or an internal decay
-    ``"A ->"`` with the rate `k [A]`. A reversible reaction is written as its
-    forward and its backward reaction.
+    and their jacobian, where `c` are the concentrations of the species, `k`
+    the rate constants, `nu` and `nu'` the stoichiometric coefficients of the
+    reactants and the products, and `s` the external source rates.
 
     Every species has an input with its source rate `s` and an output with its
     concentration. Both are named after the species and ordered by its first
@@ -85,17 +92,29 @@ class Reactions(DynamicalSystem):
 
     Example
     -------
-    The Brusselator with all rate constants equal to one and the constant
-    concentrations [A] = 1 and [B] = 3 in the rate constants:
+    The Brusselator consists of the reactions
+
+    .. math::
+
+        \\begin{align}
+            A &\\xrightarrow{k_1} X \\\\
+            2 X + Y &\\xrightarrow{k_2} 3 X \\\\
+            B + X &\\xrightarrow{k_3} Y + D \\\\
+            X &\\xrightarrow{k_4} E
+        \\end{align}
+
+    with constant concentrations [A] and [B]. They become part of the rate
+    constants, and the products D and E are left out because they do not
+    react. With all rate constants equal to one, [A] = 1 and [B] = 3:
 
     .. code-block:: python
 
         R = Reactions(
             reactions={
-                "-> X": 1.0,            # A -> X with k_1 [A]
+                "-> X": 1.0,            # k_1 [A]
                 "2 X + Y -> 3 X": 1.0,
-                "X -> Y": 3.0,          # B + X -> Y + D with k_3 [B]
-                "X ->": 1.0,            # X -> E
+                "X -> Y": 3.0,          # k_3 [B]
+                "X ->": 1.0,
             },
             initial_value={"X": 1.0, "Y": 1.0},
         )
