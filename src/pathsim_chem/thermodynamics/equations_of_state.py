@@ -13,10 +13,7 @@ import numpy as np
 
 from pathsim.blocks.function import Function
 
-
-# CONSTANTS =============================================================================
-
-R = 8.314462  # gas constant [J/(mol*K)]
+from ..constants import R
 
 
 # HELPERS ===============================================================================
@@ -53,6 +50,102 @@ def _solve_cubic_eos(coeffs, phase="vapor"):
         return float(np.max(positive_roots))
     else:
         return float(np.min(positive_roots))
+
+
+#constants of the cubic equations of state, Omega_a and Omega_b of the pure component
+#parameters and the coefficients of the polynomial m(omega) in alpha(T)
+_CUBIC_EOS = {
+    "PR": (0.45724, 0.07780, (0.37464, 1.54226, -0.26992)),
+    "SRK": (0.42748, 0.08664, (0.48, 1.574, -0.176)),
+    }
+
+
+class _CubicParameters:
+    r"""Pure component parameters of a cubic equation of state and the van der
+    Waals one-fluid mixing rules, shared by the cubic equation of state blocks.
+
+    .. math::
+
+        a_i = \Omega_a \frac{R^2 T_{c,i}^2}{P_{c,i}} \alpha_i(T), \quad
+        b_i = \Omega_b \frac{R T_{c,i}}{P_{c,i}}, \quad
+        \alpha_i = \left[1 + m_i(1 - \sqrt{T/T_{c,i}})\right]^2
+
+    .. math::
+
+        a_m = \sum_i \sum_j x_i x_j \sqrt{a_i a_j}(1 - k_{ij}), \quad
+        b_m = \sum_i x_i b_i
+
+    Parameters
+    ----------
+    eos : str
+        equation of state, ``"PR"`` or ``"SRK"``
+    Tc : float | array_like
+        critical temperature(s) [K]
+    Pc : float | array_like
+        critical pressure(s) [Pa]
+    omega : float | array_like
+        acentric factor(s) [-]
+    x : array_like | None
+        mole fractions, required for mixtures
+    k : array_like | None
+        binary interaction parameters [N x N], zero by default
+    """
+
+    def __init__(self, eos, Tc, Pc, omega, x=None, k=None):
+
+        Omega_a, Omega_b, (m0, m1, m2) = _CUBIC_EOS[eos]
+
+        self.Tc = np.atleast_1d(np.asarray(Tc, dtype=float))
+        self.Pc = np.atleast_1d(np.asarray(Pc, dtype=float))
+        self.omega = np.atleast_1d(np.asarray(omega, dtype=float))
+        self.n = len(self.Tc)
+
+        if x is None and self.n > 1:
+            raise ValueError("'x' is required for mixtures")
+        self.x = np.ones(1) if x is None else np.asarray(x, dtype=float)
+
+        if k is None:
+            self.k = np.zeros((self.n, self.n))
+        else:
+            self.k = np.asarray(k, dtype=float).reshape(self.n, self.n)
+
+        #constant pure component parameters
+        self.m = m0 + m1 * self.omega + m2 * self.omega**2
+        self.a_c = Omega_a * R**2 * self.Tc**2 / self.Pc
+        self.b = Omega_b * R * self.Tc / self.Pc
+
+
+    def __call__(self, T):
+        """Mixture parameters at the temperature 'T'.
+
+        Returns
+        -------
+        a_m : float
+            attraction parameter of the mixture
+        b_m : float
+            covolume of the mixture
+        da_m_dT : float
+            temperature derivative of 'a_m'
+        a_ij : np.ndarray
+            cross attraction parameters [N x N]
+        """
+        sqrt_Tr = np.sqrt(T / self.Tc)
+        f = 1 + self.m * (1 - sqrt_Tr)
+        a = self.a_c * f**2
+        da_dT = -self.a_c * self.m * f / np.sqrt(self.Tc * T)
+
+        #cross parameters and their derivative, zero where a_i a_j vanishes
+        g = np.sqrt(np.outer(a, a))
+        a_ij = g * (1 - self.k)
+        da_ij_dT = np.divide(
+            (1 - self.k) * (np.outer(a, da_dT) + np.outer(da_dT, a)),
+            2 * g,
+            out=np.zeros_like(g),
+            where=g > 0
+            )
+
+        x = self.x
+        return x @ a_ij @ x, x @ self.b, x @ da_ij_dT @ x, a_ij
 
 
 # BLOCKS ================================================================================
@@ -132,48 +225,12 @@ class PengRobinson(Function):
     output_port_labels = {"v": 0, "z": 1}
 
     def __init__(self, Tc, Pc, omega, x=None, k=None, phase="vapor"):
-        self.Tc = np.atleast_1d(np.asarray(Tc, dtype=float))
-        self.Pc = np.atleast_1d(np.asarray(Pc, dtype=float))
-        self.omega = np.atleast_1d(np.asarray(omega, dtype=float))
-        self.n = len(self.Tc)
+        self.params = _CubicParameters("PR", Tc, Pc, omega, x, k)
         self.phase = phase
-
-        if x is None:
-            self.x = np.ones(1) if self.n == 1 else None
-        else:
-            self.x = np.asarray(x, dtype=float)
-
-        if k is None:
-            self.k = np.zeros((self.n, self.n))
-        else:
-            self.k = np.asarray(k, dtype=float).reshape(self.n, self.n)
-
-        # constant pure component parameters
-        self.m = 0.37464 + 1.54226 * self.omega - 0.26992 * self.omega**2
-        self.a_c = 0.45724 * R**2 * self.Tc**2 / self.Pc
-        self.b_i = 0.07780 * R * self.Tc / self.Pc
-
         super().__init__(func=self._eval)
 
     def _eval(self, T, P):
-        n = self.n
-        x = self.x
-
-        # temperature-dependent alpha and a_i
-        alpha = (1 + self.m * (1 - np.sqrt(T / self.Tc)))**2
-        a_i = self.a_c * alpha
-
-        # mixing rules
-        if n == 1:
-            a_m = a_i[0]
-            b_m = self.b_i[0]
-        else:
-            a_m = 0.0
-            for i in range(n):
-                for j in range(n):
-                    a_ij = np.sqrt(a_i[i] * a_i[j]) * (1 - self.k[i, j])
-                    a_m += x[i] * x[j] * a_ij
-            b_m = np.dot(x, self.b_i)
+        a_m, b_m, _, _ = self.params(T)
 
         # dimensionless parameters
         A = a_m * P / (R**2 * T**2)
@@ -253,48 +310,12 @@ class RedlichKwongSoave(Function):
     output_port_labels = {"v": 0, "z": 1}
 
     def __init__(self, Tc, Pc, omega, x=None, k=None, phase="vapor"):
-        self.Tc = np.atleast_1d(np.asarray(Tc, dtype=float))
-        self.Pc = np.atleast_1d(np.asarray(Pc, dtype=float))
-        self.omega = np.atleast_1d(np.asarray(omega, dtype=float))
-        self.n = len(self.Tc)
+        self.params = _CubicParameters("SRK", Tc, Pc, omega, x, k)
         self.phase = phase
-
-        if x is None:
-            self.x = np.ones(1) if self.n == 1 else None
-        else:
-            self.x = np.asarray(x, dtype=float)
-
-        if k is None:
-            self.k = np.zeros((self.n, self.n))
-        else:
-            self.k = np.asarray(k, dtype=float).reshape(self.n, self.n)
-
-        # constant pure component parameters
-        self.m = 0.48 + 1.574 * self.omega - 0.176 * self.omega**2
-        self.a_c = 0.42748 * R**2 * self.Tc**2 / self.Pc
-        self.b_i = 0.08664 * R * self.Tc / self.Pc
-
         super().__init__(func=self._eval)
 
     def _eval(self, T, P):
-        n = self.n
-        x = self.x
-
-        # temperature-dependent alpha and a_i
-        alpha = (1 + self.m * (1 - np.sqrt(T / self.Tc)))**2
-        a_i = self.a_c * alpha
-
-        # mixing rules
-        if n == 1:
-            a_m = a_i[0]
-            b_m = self.b_i[0]
-        else:
-            a_m = 0.0
-            for i in range(n):
-                for j in range(n):
-                    a_ij = np.sqrt(a_i[i] * a_i[j]) * (1 - self.k[i, j])
-                    a_m += x[i] * x[j] * a_ij
-            b_m = np.dot(x, self.b_i)
+        a_m, b_m, _, _ = self.params(T)
 
         # dimensionless parameters
         A = a_m * P / (R**2 * T**2)

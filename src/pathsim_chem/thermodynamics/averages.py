@@ -14,6 +14,17 @@ import numpy as np
 from pathsim.blocks.function import Function
 
 
+# HELPERS ===============================================================================
+
+def _wilke_average(y, M, v, eta):
+    """Wilke mixing rule of the values 'v' with the mole fractions 'y', the
+    molecular weights 'M' and the interaction factors from the viscosities 'eta'.
+    """
+    F = ((1 + np.sqrt(eta[:, None] / eta) * (M / M[:, None])**0.25)**2
+         / np.sqrt(8 * (1 + M[:, None] / M)))
+    return np.sum(y * v / (F @ y))
+
+
 # BLOCKS ================================================================================
 
 class MolarAverage(Function):
@@ -216,29 +227,11 @@ class WilkeViscosity(Function):
     def __init__(self, y, M):
         self.y = np.asarray(y, dtype=float)
         self.M = np.asarray(M, dtype=float)
-        n = len(self.M)
-
-        # precompute the molecular weight ratios
-        self._Mr = np.zeros((n, n))
-        self._denom = np.zeros((n, n))
-        for i in range(n):
-            for j in range(n):
-                self._Mr[i, j] = (self.M[j] / self.M[i])**0.25
-                self._denom[i, j] = np.sqrt(8 * (1 + self.M[i] / self.M[j]))
-
         super().__init__(func=self._eval)
 
     def _eval(self, *values):
-        v = np.asarray(values)
-        n = len(v)
-        result = 0.0
-        for i in range(n):
-            denom_sum = 0.0
-            for j in range(n):
-                F_ij = (1 + np.sqrt(v[i] / v[j]) * self._Mr[i, j])**2 / self._denom[i, j]
-                denom_sum += self.y[j] * F_ij
-            result += self.y[i] * v[i] / denom_sum
-        return result
+        mu = np.asarray(values, dtype=float)
+        return _wilke_average(self.y, self.M, mu, mu)
 
 
 class WassiljewaMasonSaxena(Function):
@@ -273,31 +266,12 @@ class WassiljewaMasonSaxena(Function):
         self.y = np.asarray(y, dtype=float)
         self.M = np.asarray(M, dtype=float)
         self.n = len(self.M)
-
-        # precompute molecular weight ratios
-        n = self.n
-        self._Mr = np.zeros((n, n))
-        self._denom = np.zeros((n, n))
-        for i in range(n):
-            for j in range(n):
-                self._Mr[i, j] = (self.M[j] / self.M[i])**0.25
-                self._denom[i, j] = np.sqrt(8 * (1 + self.M[i] / self.M[j]))
-
         super().__init__(func=self._eval)
 
     def _eval(self, *inputs):
-        n = self.n
-        lam = np.asarray(inputs[:n])   # thermal conductivities
-        eta = np.asarray(inputs[n:])   # viscosities
-
-        result = 0.0
-        for i in range(n):
-            denom_sum = 0.0
-            for j in range(n):
-                F_ij = (1 + np.sqrt(eta[i] / eta[j]) * self._Mr[i, j])**2 / self._denom[i, j]
-                denom_sum += self.y[j] * F_ij
-            result += self.y[i] * lam[i] / denom_sum
-        return result
+        lam = np.asarray(inputs[:self.n], dtype=float)
+        eta = np.asarray(inputs[self.n:], dtype=float)
+        return _wilke_average(self.y, self.M, lam, eta)
 
 
 class DIPPRSurfaceTension(Function):

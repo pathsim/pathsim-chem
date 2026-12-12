@@ -1,5 +1,4 @@
 from .residencetime import *
-# from .tcap import *
 
 
 #blocks that moved to pathsim core and to pathsim-fusion, still accessible

@@ -13,10 +13,7 @@ import numpy as np
 
 from pathsim.blocks.function import Function
 
-
-# CONSTANTS =============================================================================
-
-R = 8.314462  # gas constant [J/(mol*K)]
+from ..constants import R
 
 
 # BLOCKS ================================================================================

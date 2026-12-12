@@ -12,16 +12,13 @@
 import unittest
 import numpy as np
 
+from pathsim_chem.constants import R
+
 from pathsim_chem.thermodynamics import (
     FugacityRKS,
     FugacityPR,
     FugacityVirial,
 )
-
-
-# CONSTANTS ============================================================================
-
-R = 8.314462
 
 
 # HELPERS ==============================================================================
@@ -43,7 +40,7 @@ class TestFugacityRKS(unittest.TestCase):
 
     def test_init_pure(self):
         F = FugacityRKS(Tc=190.6, Pc=4.6e6, omega=0.011)
-        self.assertEqual(F.nc, 1)
+        self.assertEqual(F.params.n, 1)
 
     def test_ideal_gas_limit(self):
         # At very low P and high T, phi -> 1
@@ -91,7 +88,7 @@ class TestFugacityPR(unittest.TestCase):
 
     def test_init_pure(self):
         F = FugacityPR(Tc=190.6, Pc=4.6e6, omega=0.011)
-        self.assertEqual(F.nc, 1)
+        self.assertEqual(F.params.n, 1)
 
     def test_ideal_gas_limit(self):
         F = FugacityPR(Tc=190.6, Pc=4.6e6, omega=0.011)

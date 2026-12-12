@@ -12,16 +12,13 @@
 import unittest
 import numpy as np
 
+from pathsim_chem.constants import R
+
 from pathsim_chem.thermodynamics import (
     EquilibriumConstant,
     KineticRateConstant,
     PowerLawRate,
 )
-
-
-# CONSTANTS ============================================================================
-
-R = 8.314462
 
 
 # HELPERS ==============================================================================

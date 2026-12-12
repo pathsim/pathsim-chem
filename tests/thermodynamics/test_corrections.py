@@ -12,15 +12,12 @@
 import unittest
 import numpy as np
 
+from pathsim_chem.constants import R
+
 from pathsim_chem.thermodynamics import (
     PoyntingCorrection,
     HenryConstant,
 )
-
-
-# CONSTANTS ============================================================================
-
-R = 8.314462
 
 
 # HELPERS ==============================================================================

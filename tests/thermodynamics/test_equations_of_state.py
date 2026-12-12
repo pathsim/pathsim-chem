@@ -12,15 +12,12 @@
 import unittest
 import numpy as np
 
+from pathsim_chem.constants import R
+
 from pathsim_chem.thermodynamics import (
     PengRobinson,
     RedlichKwongSoave,
 )
-
-
-# CONSTANTS ============================================================================
-
-R = 8.314462
 
 
 # HELPERS ==============================================================================
@@ -40,7 +37,7 @@ class TestPengRobinson(unittest.TestCase):
     def test_init_pure(self):
         # Methane: Tc=190.6K, Pc=4.6MPa, omega=0.011
         PR = PengRobinson(Tc=190.6, Pc=4.6e6, omega=0.011)
-        self.assertEqual(PR.n, 1)
+        self.assertEqual(PR.params.n, 1)
 
     def test_ideal_gas_limit(self):
         # At low pressure and high T, Z -> 1 and v -> RT/P
@@ -94,7 +91,7 @@ class TestRedlichKwongSoave(unittest.TestCase):
 
     def test_init_pure(self):
         RKS = RedlichKwongSoave(Tc=190.6, Pc=4.6e6, omega=0.011)
-        self.assertEqual(RKS.n, 1)
+        self.assertEqual(RKS.params.n, 1)
 
     def test_ideal_gas_limit(self):
         RKS = RedlichKwongSoave(Tc=190.6, Pc=4.6e6, omega=0.011)
