@@ -17,6 +17,10 @@ from pathsim_chem.constants import R
 from pathsim_chem.thermodynamics import (
     PengRobinson,
     RedlichKwongSoave,
+    FugacityPR,
+    FugacityRKS,
+    EnthalpyDeparturePR,
+    EnthalpyDepartureRKS,
 )
 
 
@@ -137,6 +141,35 @@ class TestRedlichKwongSoave(unittest.TestCase):
         RKS = RedlichKwongSoave(Tc=190.6, Pc=4.6e6, omega=0.011)
         v, z = eval_block(RKS, 190.6, 4.6e6)
         self.assertAlmostEqual(z, 0.333, delta=0.05)
+
+
+class TestMixtureOfIdenticalComponents(unittest.TestCase):
+    """
+    The mixing rules reduce a mixture of identical components to the pure
+    component, for the volume, the fugacity coefficients and the departure
+    enthalpy of both equations of state
+    """
+
+    def test_reduces_to_pure(self):
+
+        #methane, compressed gas and liquid
+        pure = dict(Tc=190.6, Pc=4.6e6, omega=0.011)
+        mixture = dict(Tc=[190.6] * 3, Pc=[4.6e6] * 3, omega=[0.011] * 3, x=[0.2, 0.3, 0.5])
+        states = [(300.0, 5e6, "vapor"), (120.0, 2e6, "liquid")]
+
+        for block in (PengRobinson, RedlichKwongSoave, FugacityPR, FugacityRKS,
+                      EnthalpyDeparturePR, EnthalpyDepartureRKS):
+            for T, P, phase in states:
+                with self.subTest(block=block.__name__, phase=phase):
+                    a, b = block(**pure, phase=phase), block(**mixture, phase=phase)
+                    for B in (a, b):
+                        B.inputs[0], B.inputs[1] = T, P
+                        B.update(None)
+                    y_pure, y_mix = a.outputs.to_array(), b.outputs.to_array()
+
+                    #rounding of the mixing sums, propagated through the
+                    #well separated root of the cubic
+                    np.testing.assert_allclose(y_mix, np.resize(y_pure, len(y_mix)), rtol=1e-12)
 
 
 # SMOKE TEST ===========================================================================
