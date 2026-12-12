@@ -12,9 +12,29 @@
 import numpy as np
 
 from pathsim.blocks.function import Function
+from pathsim.utils.deprecation import deprecated
+
+
+__all__ = [
+    "PowerMean",
+    "LambdaAverage",
+    "WilkeViscosity",
+    "WassiljewaMasonSaxena",
+    "DIPPRLiquidConductivity",
+    ]
 
 
 # HELPERS ===============================================================================
+
+def _power_mean(w, v, p):
+    """Weighted power mean of the values 'v' with the weights 'w' and the
+    exponent 'p', the weighted geometric mean for 'p = 0'.
+    """
+    v = np.asarray(v, dtype=float)
+    if p == 0:
+        return np.exp(np.dot(w, np.log(v)))
+    return np.dot(w, v**p)**(1 / p)
+
 
 def _wilke_average(y, M, v, eta):
     """Wilke mixing rule of the values 'v' with the mole fractions 'y', the
@@ -27,8 +47,45 @@ def _wilke_average(y, M, v, eta):
 
 # BLOCKS ================================================================================
 
-class MolarAverage(Function):
-    r"""Molar average mixing rule (IK-CAPE code: MOLA).
+class PowerMean(Function):
+    r"""Weighted power mean of pure component values (IK-CAPE Chapter 3).
+
+    .. math::
+
+        \text{average} = \left( \sum_i w_i \, \text{value}_i^p \right)^{1/p}
+
+    and the weighted geometric mean for :math:`p = 0`
+
+    .. math::
+
+        \ln(\text{average}) = \sum_i w_i \, \ln(\text{value}_i)
+
+    The arithmetic, geometric and harmonic means are :math:`p = 1, 0, -1`. The
+    weights are used as they are, weights such as mass fractions that do not sum
+    up to one have to be normalised.
+
+    Parameters
+    ----------
+    w : array_like
+        weights of the components, for example mole fractions, one input per weight
+    p : float
+        exponent of the mean
+    """
+
+    output_port_labels = {"average": 0}
+
+    def __init__(self, w, p=1.0):
+        self.w = np.asarray(w, dtype=float)
+        self.p = p
+        super().__init__(func=self._eval)
+
+    def _eval(self, *values):
+        return _power_mean(self.w, values, self.p)
+
+
+@deprecated(version="1.0.0", replacement="PowerMean")
+class MolarAverage(PowerMean):
+    r"""Molar average (IK-CAPE code: MOLA), :class:`PowerMean` with :math:`p = 1`.
 
     .. math::
 
@@ -37,21 +94,17 @@ class MolarAverage(Function):
     Parameters
     ----------
     x : array_like
-        Mole fractions for each component. Determines the number of input ports.
+        mole fractions
     """
 
-    output_port_labels = {"average": 0}
-
     def __init__(self, x):
-        self.x = np.asarray(x, dtype=float)
-        super().__init__(func=self._eval)
-
-    def _eval(self, *values):
-        return np.dot(self.x, values)
+        super().__init__(x, p=1)
 
 
-class MassAverage(Function):
-    r"""Mass fraction average mixing rule (IK-CAPE code: MASS).
+@deprecated(version="1.0.0", replacement="PowerMean")
+class MassAverage(PowerMean):
+    r"""Mass fraction average (IK-CAPE code: MASS), :class:`PowerMean` with
+    :math:`p = 1` and the normalised mass fractions.
 
     .. math::
 
@@ -60,21 +113,18 @@ class MassAverage(Function):
     Parameters
     ----------
     w : array_like
-        Mass fractions for each component. Determines the number of input ports.
+        mass fractions
     """
 
-    output_port_labels = {"average": 0}
-
     def __init__(self, w):
-        self.w = np.asarray(w, dtype=float)
-        super().__init__(func=self._eval)
-
-    def _eval(self, *values):
-        return np.dot(self.w, values) / np.sum(self.w)
+        w = np.asarray(w, dtype=float)
+        super().__init__(w / np.sum(w), p=1)
 
 
-class LogMolarAverage(Function):
-    r"""Logarithmic molar average mixing rule (IK-CAPE code: MOLG).
+@deprecated(version="1.0.0", replacement="PowerMean")
+class LogMolarAverage(PowerMean):
+    r"""Logarithmic molar average (IK-CAPE code: MOLG), :class:`PowerMean` with
+    :math:`p = 0`.
 
     .. math::
 
@@ -83,21 +133,17 @@ class LogMolarAverage(Function):
     Parameters
     ----------
     x : array_like
-        Mole fractions for each component. Determines the number of input ports.
+        mole fractions
     """
 
-    output_port_labels = {"average": 0}
-
     def __init__(self, x):
-        self.x = np.asarray(x, dtype=float)
-        super().__init__(func=self._eval)
-
-    def _eval(self, *values):
-        return np.exp(np.dot(self.x, np.log(values)))
+        super().__init__(x, p=0)
 
 
-class LogMassAverage(Function):
-    r"""Logarithmic mass fraction average mixing rule (IK-CAPE code: MALG).
+@deprecated(version="1.0.0", replacement="PowerMean")
+class LogMassAverage(PowerMean):
+    r"""Logarithmic mass fraction average (IK-CAPE code: MALG), :class:`PowerMean`
+    with :math:`p = 0` and the normalised mass fractions.
 
     .. math::
 
@@ -106,29 +152,23 @@ class LogMassAverage(Function):
     Parameters
     ----------
     w : array_like
-        Mass fractions for each component. Determines the number of input ports.
+        mass fractions
     """
 
-    output_port_labels = {"average": 0}
-
     def __init__(self, w):
-        self.w = np.asarray(w, dtype=float)
-        super().__init__(func=self._eval)
-
-    def _eval(self, *values):
-        return np.exp(np.dot(self.w, np.log(values)) / np.sum(self.w))
+        w = np.asarray(w, dtype=float)
+        super().__init__(w / np.sum(w), p=0)
 
 
 class LambdaAverage(Function):
-    r"""Thermal conductivity average for gaseous mixtures (IK-CAPE code: LAMB).
+    r"""Thermal conductivity average for gaseous mixtures (IK-CAPE code: LAMB),
+    the mean of the arithmetic and the harmonic :class:`PowerMean`.
 
     .. math::
 
         \lambda_m = 0.5 \left( \sum_i x_i \, \lambda_i
         + \frac{1}{\sum_i x_i / \lambda_i} \right)
 
-    Arithmetic-harmonic mean of pure component conductivities.
-
     Parameters
     ----------
     x : array_like
@@ -142,63 +182,50 @@ class LambdaAverage(Function):
         super().__init__(func=self._eval)
 
     def _eval(self, *values):
-        v = np.asarray(values)
-        return 0.5 * (np.dot(self.x, v) + 1.0 / np.dot(self.x, 1.0 / v))
+        return 0.5 * (_power_mean(self.x, values, 1) + _power_mean(self.x, values, -1))
 
 
-class ViscosityAverage(Function):
-    r"""Viscosity average for gaseous mixtures (IK-CAPE code: VISC).
+@deprecated(version="1.0.0", replacement="PowerMean")
+class ViscosityAverage(PowerMean):
+    r"""Viscosity average for gaseous mixtures (IK-CAPE code: VISC),
+    :class:`PowerMean` with :math:`p = 1` and the normalised weights
+    :math:`x_i \sqrt{M_i}`.
 
     .. math::
 
         \mu_m = \frac{\sum_i x_i \, \sqrt{M_i} \, \mu_i}
                      {\sum_i x_i \, \sqrt{M_i}}
 
-    Molecular-weight-weighted average.
-
     Parameters
     ----------
     x : array_like
-        Mole fractions for each component. Determines the number of input ports.
+        mole fractions
     M : array_like
-        Molecular weights [kg/kmol] for each component.
+        molecular weights [kg/kmol]
     """
 
-    output_port_labels = {"average": 0}
-
     def __init__(self, x, M):
-        self.x = np.asarray(x, dtype=float)
-        self.M = np.asarray(M, dtype=float)
-        self.weights = self.x * np.sqrt(self.M)
-        super().__init__(func=self._eval)
-
-    def _eval(self, *values):
-        return np.dot(self.weights, values) / np.sum(self.weights)
+        w = np.asarray(x, dtype=float) * np.sqrt(np.asarray(M, dtype=float))
+        super().__init__(w / np.sum(w), p=1)
 
 
-class VolumeAverage(Function):
-    r"""Volume-based density average (IK-CAPE code: VOLU).
+@deprecated(version="1.0.0", replacement="PowerMean")
+class VolumeAverage(PowerMean):
+    r"""Volume based density average (IK-CAPE code: VOLU), :class:`PowerMean`
+    with :math:`p = -1`.
 
     .. math::
 
         \rho_m = \frac{1}{\sum_i x_i / \rho_i}
 
-    Harmonic mean weighted by mole fractions, used for mixture density.
-
     Parameters
     ----------
     x : array_like
-        Mole fractions for each component. Determines the number of input ports.
+        mole fractions
     """
 
-    output_port_labels = {"average": 0}
-
     def __init__(self, x):
-        self.x = np.asarray(x, dtype=float)
-        super().__init__(func=self._eval)
-
-    def _eval(self, *values):
-        return 1.0 / np.dot(self.x, 1.0 / np.asarray(values))
+        super().__init__(x, p=-1)
 
 
 class WilkeViscosity(Function):
@@ -274,8 +301,10 @@ class WassiljewaMasonSaxena(Function):
         return _wilke_average(self.y, self.M, lam, eta)
 
 
-class DIPPRSurfaceTension(Function):
-    r"""DIPPR surface tension average (IK-CAPE code: DIST).
+@deprecated(version="1.0.0", replacement="PowerMean")
+class DIPPRSurfaceTension(PowerMean):
+    r"""DIPPR surface tension average (IK-CAPE code: DIST), :class:`PowerMean`
+    with :math:`p = 1/4` and the normalised weights :math:`x_i V_i`.
 
     .. math::
 
@@ -286,22 +315,14 @@ class DIPPRSurfaceTension(Function):
     Parameters
     ----------
     x : array_like
-        Mole fractions for each component. Determines the number of input ports.
+        mole fractions
     V : array_like
-        Molar volumes [m^3/kmol] for each component.
+        molar volumes [m^3/kmol]
     """
 
-    output_port_labels = {"average": 0}
-
     def __init__(self, x, V):
-        self.x = np.asarray(x, dtype=float)
-        self.V = np.asarray(V, dtype=float)
-        self.xV = self.x * self.V
-        super().__init__(func=self._eval)
-
-    def _eval(self, *values):
-        v = np.asarray(values)
-        return (np.dot(self.xV, v**0.25) / np.sum(self.xV))**4
+        w = np.asarray(x, dtype=float) * np.asarray(V, dtype=float)
+        super().__init__(w / np.sum(w), p=0.25)
 
 
 class DIPPRLiquidConductivity(Function):

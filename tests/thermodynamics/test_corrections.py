@@ -68,10 +68,6 @@ class TestPoyntingCorrection(unittest.TestCase):
 
 class TestHenryConstant(unittest.TestCase):
 
-    def test_init(self):
-        H = HenryConstant(a=15.0, b=-1500.0)
-        self.assertEqual(H.coeffs, (15.0, -1500.0, 0.0, 0.0))
-
     def test_constant(self):
         # With only a, H = exp(a)
         H = HenryConstant(a=10.0)

@@ -72,6 +72,20 @@ class TestTritiumResidenceTime(unittest.TestCase):
         self.assertEqual(R.outputs[1], 44) # initial_value * gammas[1]
 
 
+    def test_equations(self):
+
+        #x' = -x/tau + src + sum_i beta_i u_i and y_i = gamma_i x, values
+        #chosen so that every operation is exact
+        tau, src = 0.5, 0.75
+        betas, gammas = np.array([1, 3, 5]), np.array([2, 4])
+        R = ResidenceTime(tau=tau, betas=betas, gammas=gammas, source_term=src)
+
+        u = np.array([0.5, -0.25, 2.0])
+        for x in (-1.0, 0.0, 2.5):
+            self.assertEqual(R.op_dyn(x, u, 0), -x / tau + src + 9.75)
+            np.testing.assert_array_equal(R.op_alg(x, u, 0), gammas * x)
+
+
 
 class TestTritiumProcess(unittest.TestCase):
     """

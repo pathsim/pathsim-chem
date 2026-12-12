@@ -12,8 +12,13 @@
 import numpy as np
 
 from pathsim.blocks.function import Function
+from pathsim.utils.deprecation import deprecated
 
 from ..constants import R
+from .correlations import ExtendedAntoine
+
+
+__all__ = ["PoyntingCorrection"]
 
 
 # BLOCKS ================================================================================
@@ -62,51 +67,22 @@ class PoyntingCorrection(Function):
         return np.exp(vL * (P - Psat) / (R * T))
 
 
-class HenryConstant(Function):
-    r"""Temperature-dependent Henry's law constant (IK-CAPE Chapter 6).
-
-    Computes the Henry's law constant :math:`H_{i,j}` for a dissolved gas
-    species *i* in solvent *j* as a function of temperature. Henry's law
-    relates the partial pressure of a dilute gas above a solution to its
-    mole fraction in the liquid:
-
-    .. math::
-
-        p_i = H_{i,j} \, x_i
-
-    The temperature dependence follows the four-parameter correlation:
+@deprecated(version="1.0.0", replacement="ExtendedAntoine")
+class HenryConstant(ExtendedAntoine):
+    r"""Temperature-dependent Henry's law constant (IK-CAPE Chapter 6),
+    :class:`ExtendedAntoine` with the coefficients :math:`(a, b, 0, d, c)`.
 
     .. math::
 
         \ln H_{i,j} = a + \frac{b}{T} + c \, \ln T + d \, T
 
-    Coefficients are specific to each gas-solvent pair and are available
-    from standard databases (e.g., DECHEMA, NIST).
-
-    **Input port:** ``T`` -- temperature [K].
-
-    **Output port:** ``H`` -- Henry's law constant [Pa].
-
     Parameters
     ----------
-    a : float
-        Constant term in :math:`\ln H`.
-    b : float, optional
-        Coefficient of :math:`1/T`. Controls the temperature sensitivity
-        (related to enthalpy of dissolution). Default: 0.
-    c : float, optional
-        Coefficient of :math:`\ln T`. Default: 0.
-    d : float, optional
-        Coefficient of :math:`T`. Default: 0.
+    a, b, c, d : float
+        coefficients of :math:`\ln H`
     """
 
-    input_port_labels = {"T": 0}
     output_port_labels = {"H": 0}
 
     def __init__(self, a, b=0.0, c=0.0, d=0.0):
-        self.coeffs = (a, b, c, d)
-        super().__init__(func=self._eval)
-
-    def _eval(self, T):
-        a, b, c, d = self.coeffs
-        return np.exp(a + b / T + c * np.log(T) + d * T)
+        super().__init__(a, b, 0.0, d, c)

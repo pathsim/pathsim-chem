@@ -1,5 +1,12 @@
 from .residencetime import *
 
+from .._aliases import resolve as _resolve
+
+
+#deprecated aliases of the general blocks -> module that defines them
+_ALIASES = {
+    "Process": "residencetime",
+}
 
 #blocks that moved to pathsim core and to pathsim-fusion, still accessible
 #from here as deprecated aliases -> (module, package)
@@ -12,14 +19,14 @@ _MOVED = {
 
 
 def __getattr__(name):
-    """Deprecated aliases for the blocks that moved, they are resolved
-    on access and are not registered as blocks of this package.
+    """Deprecated aliases of the general blocks and of the blocks that moved,
+    they are resolved on access and are not registered as blocks of this package.
     """
     import importlib
     import warnings
 
     if name not in _MOVED:
-        raise AttributeError(f"module '{__name__}' has no attribute '{name}'")
+        return _resolve(__name__, _ALIASES, name)
 
     module, package = _MOVED[name]
     warnings.warn(
