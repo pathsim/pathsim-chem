@@ -128,6 +128,10 @@ class TestKineticRateConstant(unittest.TestCase):
 
 class TestPowerLawRate(unittest.TestCase):
 
+    def test_deprecated(self):
+        with self.assertWarns(DeprecationWarning):
+            PowerLawRate(nu=[[-1], [1]])
+
     def test_simple_irreversible(self):
         # A -> B, rate = k * c_A
         # nu = [[-1], [1]], forward order: |nu_A| = 1

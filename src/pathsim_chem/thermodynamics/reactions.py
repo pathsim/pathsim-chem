@@ -12,6 +12,7 @@
 import numpy as np
 
 from pathsim.blocks.function import Function
+from pathsim.utils.deprecation import deprecated
 
 
 # CONSTANTS =============================================================================
@@ -138,6 +139,7 @@ class KineticRateConstant(Function):
         return np.exp(ln_k)
 
 
+@deprecated(version="1.0.0", replacement="pathsim_chem.process.MassActionKinetics")
 class PowerLawRate(Function):
     r"""Power-law reaction rate expression (IK-CAPE Chapter 10.2 KILM/KIVM).
 

@@ -12,7 +12,7 @@ import numpy as np
 
 from pathsim.blocks.dynsys import DynamicalSystem
 
-__all__ = ["Reactions"]
+__all__ = ["MassActionKinetics"]
 
 
 # CONSTANTS =============================================================================
@@ -57,7 +57,7 @@ def _parse_reaction(equation):
 
 # BLOCKS ================================================================================
 
-class Reactions(DynamicalSystem):
+class MassActionKinetics(DynamicalSystem):
     """Chemical reaction network with mass-action kinetics.
 
     Each reaction is a string that maps to its rate constant, so the reaction
@@ -109,7 +109,7 @@ class Reactions(DynamicalSystem):
 
     .. code-block:: python
 
-        R = Reactions(
+        R = MassActionKinetics(
             reactions={
                 "-> X": 1.0,            # k_1 [A]
                 "2 X + Y -> 3 X": 1.0,

@@ -1,7 +1,7 @@
 ########################################################################################
 ##
 ##                                  TESTS FOR
-##                            'process.reactions.py'
+##                            'process.mass_action.py'
 ##
 ########################################################################################
 
@@ -14,7 +14,7 @@ from pathsim import Simulation, Connection
 from pathsim.blocks import Constant
 from pathsim.solvers import RKCK54
 
-from pathsim_chem.process import Reactions
+from pathsim_chem.process import MassActionKinetics
 
 
 # CONSTANTS ============================================================================
@@ -53,11 +53,11 @@ def simulate(blocks, connections, block, duration):
 
 # TESTS ================================================================================
 
-class TestReactionsEquations(unittest.TestCase):
+class TestMassActionEquations(unittest.TestCase):
     """Species, ports and rate equations from the reaction equations."""
 
     def test_ports(self):
-        R = Reactions(
+        R = MassActionKinetics(
             reactions={"A + B -> C": 0.5, "C -> A + B": 0.1, "C -> D": 2.0},
             initial_value={"B": 1.0, "D": 0.5},
             )
@@ -69,23 +69,23 @@ class TestReactionsEquations(unittest.TestCase):
     def test_coefficients(self):
         """Coefficients before the species, with or without space, add up for
         a species that appears twice on one side."""
-        R = Reactions({"A + A -> 0.5 B + 1.5B": 3.0})
+        R = MassActionKinetics({"A + A -> 0.5 B + 1.5B": 3.0})
         np.testing.assert_allclose(rhs(R, [2.0, 0.0]), [-2*3.0*4.0, 2*3.0*4.0])
 
     def test_internal_source_and_decay(self):
         """'-> A' is a source with rate k and 'A ->' a decay with rate k [A]."""
-        R = Reactions({"-> A": 2.0, "A ->": 0.5})
+        R = MassActionKinetics({"-> A": 2.0, "A ->": 0.5})
         np.testing.assert_allclose(rhs(R, [3.0]), [2.0 - 0.5*3.0])
 
     def test_external_source(self):
         """The input of a species adds its source rate."""
-        R = Reactions({"A -> B": 0.5})
+        R = MassActionKinetics({"A -> B": 0.5})
         np.testing.assert_allclose(rhs(R, [3.0, 1.0], [0.2, -0.1]), [-1.5 + 0.2, 1.5 - 0.1])
 
     def test_reversible_pair(self):
         """A reversible reaction as forward and backward reaction."""
         k1, k2, k3 = 1.3, 0.7, 2.1
-        R = Reactions({"A + B -> C": k1, "C -> A + B": k2, "2 C -> D": k3})
+        R = MassActionKinetics({"A + B -> C": k1, "C -> A + B": k2, "2 C -> D": k3})
         A, B, C = 1.5, 3.2, 0.8
         s = np.array([0.1, 0.2, 0.3, 0.4])
         dA = -k1*A*B + k2*C
@@ -96,7 +96,7 @@ class TestReactionsEquations(unittest.TestCase):
 
     def test_docstring_example(self):
         """The Brusselator of the docstring and its rate equations."""
-        R = Reactions(
+        R = MassActionKinetics(
             reactions={"-> X": 1.0, "2 X + Y -> 3 X": 1.0, "X -> Y": 3.0, "X ->": 1.0},
             initial_value={"X": 1.0, "Y": 1.0},
             )
@@ -108,20 +108,20 @@ class TestReactionsEquations(unittest.TestCase):
 
     def test_errors(self):
         with self.assertRaises(ValueError):
-            Reactions({"A = B": 1.0})
+            MassActionKinetics({"A = B": 1.0})
         with self.assertRaises(ValueError):
-            Reactions({"A -> B -> C": 1.0})
+            MassActionKinetics({"A -> B -> C": 1.0})
         with self.assertRaises(ValueError):
-            Reactions({"A + -> B": 1.0})
+            MassActionKinetics({"A + -> B": 1.0})
         with self.assertRaises(ValueError):
-            Reactions({"0 A -> B": 1.0})
+            MassActionKinetics({"0 A -> B": 1.0})
         with self.assertRaises(ValueError):
-            Reactions({"A -> B": 1.0}, initial_value={"C": 1.0})
+            MassActionKinetics({"A -> B": 1.0}, initial_value={"C": 1.0})
         with self.assertRaises(ValueError):
-            Reactions({})
+            MassActionKinetics({})
 
 
-class TestReactionsTextbook(unittest.TestCase):
+class TestMassActionTextbook(unittest.TestCase):
     """Rate equations of the Brusselator and the Oregonator from the chapter
     'Chemical reactions' of the open textbook 'Mathematical Modeling'
     (University of Arizona), with distinct rate constants and the constant
@@ -129,7 +129,7 @@ class TestReactionsTextbook(unittest.TestCase):
 
     def test_brusselator(self):
         k1, k2, k3, k4, A, B = 1.3, 0.7, 2.1, 0.4, 1.5, 3.2
-        R = Reactions({
+        R = MassActionKinetics({
             "-> X": k1*A,
             "2 X + Y -> 3 X": k2,
             "X -> Y": k3*B,
@@ -144,7 +144,7 @@ class TestReactionsTextbook(unittest.TestCase):
 
     def test_oregonator(self):
         k1, k2, k3, k4, k5, f, A, B = 1.3, 0.7, 2.1, 0.4, 0.9, 0.5, 1.5, 3.2
-        R = Reactions({
+        R = MassActionKinetics({
             "Y -> X": k1*A,
             "X + Y -> P": k2,
             "X -> 2 X + Z": k3*B,
@@ -163,11 +163,11 @@ class TestReactionsTextbook(unittest.TestCase):
             )
 
 
-class TestReactionsJacobian(unittest.TestCase):
+class TestMassActionJacobian(unittest.TestCase):
     """Analytic jacobian against central differences of the rate equations."""
 
     def test_jacobian(self):
-        R = Reactions({
+        R = MassActionKinetics({
             "Y -> X": 1.3,
             "X + Y -> P": 0.7,
             "P -> X + Y": 0.35,
@@ -191,19 +191,19 @@ class TestReactionsJacobian(unittest.TestCase):
 
     def test_jacobian_zero_concentration(self):
         """The jacobian is finite where a reactant has zero concentration."""
-        R = Reactions({"A + B -> C": 0.5, "2 A -> D": 0.3})
+        R = MassActionKinetics({"A + B -> C": 0.5, "2 A -> D": 0.3})
         J = R.op_dyn.jac_x(np.array([0.0, 2.0, 0.0, 0.0]), np.zeros(4), 0.0)
         np.testing.assert_allclose(J[:, 0], [-0.5*2.0, -0.5*2.0, 0.5*2.0, 0.0])
         np.testing.assert_allclose(J[:, 1], [0.0, 0.0, 0.0, 0.0])
 
 
-class TestReactionsAnalytic(unittest.TestCase):
+class TestMassActionAnalytic(unittest.TestCase):
     """Simulated concentrations against the analytic solutions."""
 
     def test_first_order(self):
         """A -> B, A = A0 exp(-k t)"""
         k, A0, T = 0.8, 2.0, 3.0
-        R = Reactions({"A -> B": k}, initial_value={"A": A0})
+        R = MassActionKinetics({"A -> B": k}, initial_value={"A": A0})
         A, B = simulate([R], [], R, T)
         A_ref = A0*np.exp(-k*T)
         np.testing.assert_allclose([A, B], [A_ref, A0 - A_ref], rtol=0, atol=TOL_ANALYTIC*A0)
@@ -211,7 +211,7 @@ class TestReactionsAnalytic(unittest.TestCase):
     def test_second_order(self):
         """2 A -> C, 1/A = 1/A0 + 2 k t"""
         k, A0, T = 0.3, 2.0, 3.0
-        R = Reactions({"2 A -> C": k}, initial_value={"A": A0})
+        R = MassActionKinetics({"2 A -> C": k}, initial_value={"A": A0})
         A, C = simulate([R], [], R, T)
         A_ref = 1/(1/A0 + 2*k*T)
         np.testing.assert_allclose([A, C], [A_ref, (A0 - A_ref)/2], rtol=0, atol=TOL_ANALYTIC*A0)
@@ -220,7 +220,7 @@ class TestReactionsAnalytic(unittest.TestCase):
         """A -> B and B -> A relax exponentially with k_f + k_r to the
         equilibrium A/B = k_r/k_f"""
         kf, kr, A0, B0, T = 0.8, 0.3, 2.0, 0.5, 3.0
-        R = Reactions({"A -> B": kf, "B -> A": kr}, initial_value={"A": A0, "B": B0})
+        R = MassActionKinetics({"A -> B": kf, "B -> A": kr}, initial_value={"A": A0, "B": B0})
         A, B = simulate([R], [], R, T)
         A_eq = kr*(A0 + B0)/(kf + kr)
         A_ref = A_eq + (A0 - A_eq)*np.exp(-(kf + kr)*T)
@@ -230,7 +230,7 @@ class TestReactionsAnalytic(unittest.TestCase):
         """A -> with the source rate s at the input, A relaxes exponentially
         with k to s/k"""
         k, s, A0, T = 0.8, 0.6, 2.0, 3.0
-        R = Reactions({"A ->": k}, initial_value={"A": A0})
+        R = MassActionKinetics({"A ->": k}, initial_value={"A": A0})
         S = Constant(s)
         (A,) = simulate([R, S], [Connection(S, R["A"])], R, T)
         A_ref = s/k + (A0 - s/k)*np.exp(-k*T)
