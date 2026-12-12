@@ -141,6 +141,9 @@ class MassActionKinetics(DynamicalSystem):
         species in the order of the states, inputs and outputs
     """
 
+    #the species, and with them the ports, come from the reactions
+    port_parameters = ("reactions",)
+
     def __init__(self, reactions, initial_value=None):
 
         if not reactions:

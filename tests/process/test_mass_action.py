@@ -65,6 +65,7 @@ class TestMassActionEquations(unittest.TestCase):
         self.assertEqual(R.input_port_labels, {"A": 0, "B": 1, "C": 2, "D": 3})
         self.assertEqual(R.output_port_labels, {"A": 0, "B": 1, "C": 2, "D": 3})
         np.testing.assert_array_equal(R.initial_value, [0.0, 1.0, 0.0, 0.5])
+        self.assertEqual(MassActionKinetics.info()["port_parameters"], ("reactions",))
 
     def test_coefficients(self):
         """Coefficients before the species, with or without space, add up for
