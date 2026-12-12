@@ -12,11 +12,12 @@
 import numpy as np
 
 from pathsim.blocks.function import Function
+from pathsim.utils.deprecation import deprecated
+
+from .correlations import ExtendedAntoine
 
 
-# CONSTANTS =============================================================================
-
-R = 8.314462  # gas constant [J/(mol*K)]
+__all__ = ["EquilibriumConstant", "PowerLawRate"]
 
 
 # BLOCKS ================================================================================
@@ -82,60 +83,26 @@ class EquilibriumConstant(Function):
         return np.exp(ln_K)
 
 
-class KineticRateConstant(Function):
-    r"""Temperature-dependent kinetic rate constant (IK-CAPE Chapter 10.2).
-
-    Computes the reaction rate constant :math:`k(T)` for a kinetically
-    controlled reaction using an extended Arrhenius-type correlation.
-    This is the fundamental expression for reaction kinetics, describing
-    how fast a chemical reaction proceeds at a given temperature.
-
-    Two forms are supported:
-
-    **Standard form** (4 parameters):
+@deprecated(version="1.0.0", replacement="ExtendedAntoine")
+class KineticRateConstant(ExtendedAntoine):
+    r"""Temperature-dependent kinetic rate constant (IK-CAPE Chapter 10.2),
+    :class:`ExtendedAntoine` with the coefficients :math:`(a_0, a_1, 0, a_3, a_2)`.
 
     .. math::
 
         \ln k(T) = a_0 + \frac{a_1}{T} + a_2 \ln T + a_3 T
 
-    where :math:`a_0 = \ln A` (pre-exponential factor) and
-    :math:`a_1 = -E_a/R` (activation energy).
-
-    **Extended form** with separate forward and reverse constants,
-    where the reverse constant can be derived from:
-
-    .. math::
-
-        k_{reverse} = k_{forward} / K_{eq}
-
-    **Input port:** ``T`` -- temperature [K].
-
-    **Output port:** ``k`` -- rate constant (units depend on reaction order).
-
     Parameters
     ----------
-    a0 : float
-        Constant term (:math:`\ln A` for Arrhenius).
-    a1 : float, optional
-        Coefficient of :math:`1/T` (:math:`-E_a/R`). Default: 0.
-    a2 : float, optional
-        Coefficient of :math:`\ln T` (power-law temperature exponent).
-        Default: 0.
-    a3 : float, optional
-        Coefficient of :math:`T`. Default: 0.
+    a0, a1, a2, a3 : float
+        coefficients of :math:`\ln k`, :math:`a_0 = \ln A` and
+        :math:`a_1 = -E_a/R` for the Arrhenius equation
     """
 
-    input_port_labels = {"T": 0}
     output_port_labels = {"k": 0}
 
     def __init__(self, a0, a1=0.0, a2=0.0, a3=0.0):
-        self.coeffs = (a0, a1, a2, a3)
-        super().__init__(func=self._eval)
-
-    def _eval(self, T):
-        a0, a1, a2, a3 = self.coeffs
-        ln_k = a0 + a1 / T + a2 * np.log(T) + a3 * T
-        return np.exp(ln_k)
+        super().__init__(a0, a1, 0.0, a3, a2)
 
 
 class PowerLawRate(Function):

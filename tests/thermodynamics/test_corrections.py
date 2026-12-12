@@ -12,15 +12,12 @@
 import unittest
 import numpy as np
 
+from pathsim_chem.constants import R
+
 from pathsim_chem.thermodynamics import (
     PoyntingCorrection,
     HenryConstant,
 )
-
-
-# CONSTANTS ============================================================================
-
-R = 8.314462
 
 
 # HELPERS ==============================================================================
@@ -70,10 +67,6 @@ class TestPoyntingCorrection(unittest.TestCase):
 
 
 class TestHenryConstant(unittest.TestCase):
-
-    def test_init(self):
-        H = HenryConstant(a=15.0, b=-1500.0)
-        self.assertEqual(H.coeffs, (15.0, -1500.0, 0.0, 0.0))
 
     def test_constant(self):
         # With only a, H = exp(a)

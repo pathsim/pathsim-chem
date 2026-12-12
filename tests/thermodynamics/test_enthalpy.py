@@ -12,6 +12,8 @@
 import unittest
 import numpy as np
 
+from pathsim_chem.constants import R
+
 from pathsim_chem.thermodynamics import (
     ExcessEnthalpyNRTL,
     ExcessEnthalpyUNIQUAC,
@@ -20,11 +22,6 @@ from pathsim_chem.thermodynamics import (
     EnthalpyDepartureRKS,
     EnthalpyDeparturePR,
 )
-
-
-# CONSTANTS ============================================================================
-
-R = 8.314462
 
 
 # HELPERS ==============================================================================
@@ -260,7 +257,7 @@ class TestEnthalpyDepartureRKS(unittest.TestCase):
 
     def test_init(self):
         dH = EnthalpyDepartureRKS(Tc=190.6, Pc=4.6e6, omega=0.011)
-        self.assertEqual(dH.nc, 1)
+        self.assertEqual(dH.params.n, 1)
 
     def test_ideal_gas_limit(self):
         # At very low P, departure should be near 0
@@ -294,7 +291,7 @@ class TestEnthalpyDeparturePR(unittest.TestCase):
 
     def test_init(self):
         dH = EnthalpyDeparturePR(Tc=190.6, Pc=4.6e6, omega=0.011)
-        self.assertEqual(dH.nc, 1)
+        self.assertEqual(dH.params.n, 1)
 
     def test_ideal_gas_limit(self):
         dH = EnthalpyDeparturePR(Tc=190.6, Pc=4.6e6, omega=0.011)

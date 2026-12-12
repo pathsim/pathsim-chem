@@ -13,6 +13,7 @@ import unittest
 import numpy as np
 
 from pathsim_chem.thermodynamics import (
+    PowerMean,
     MolarAverage,
     MassAverage,
     LogMolarAverage,
@@ -38,11 +39,41 @@ def eval_block(block, *values):
 
 # TESTS ================================================================================
 
-class TestMolarAverage(unittest.TestCase):
+#rounding of pow, log and exp, a few ulps
+RTOL = 1e-14
 
-    def test_init(self):
-        M = MolarAverage(x=[0.5, 0.5])
-        np.testing.assert_array_equal(M.x, [0.5, 0.5])
+
+class TestPowerMean(unittest.TestCase):
+
+    def test_means_of_two_values(self):
+        #harmonic, geometric, arithmetic and quadratic mean of 4 and 9
+        expected = {-1: 72 / 13, 0: 6.0, 1: 6.5, 2: np.sqrt(48.5)}
+        for p, value in expected.items():
+            with self.subTest(p=p):
+                P = PowerMean(w=[0.5, 0.5], p=p)
+                np.testing.assert_allclose(eval_block(P, 4, 9), value, rtol=RTOL)
+
+    def test_identical_values(self):
+        #the mean of identical values is that value for every exponent
+        for p in (-2, -1, 0, 0.25, 1, 3):
+            with self.subTest(p=p):
+                P = PowerMean(w=[0.2, 0.3, 0.5], p=p)
+                np.testing.assert_allclose(eval_block(P, 7.5, 7.5, 7.5), 7.5, rtol=RTOL)
+
+    def test_increases_with_exponent(self):
+        #power mean inequality for values that are not all equal
+        means = [
+            eval_block(PowerMean(w=[0.2, 0.3, 0.5], p=p), 2.0, 5.0, 11.0)
+            for p in (-2, -1, -0.5, 0, 0.5, 1, 2)
+            ]
+        self.assertTrue(np.all(np.diff(means) > 0))
+
+    def test_port_labels(self):
+        self.assertIsNone(PowerMean.input_port_labels)
+        self.assertEqual(PowerMean.output_port_labels, {"average": 0})
+
+
+class TestMolarAverage(unittest.TestCase):
 
     def test_equal_fractions(self):
         M = MolarAverage(x=[0.5, 0.5])
