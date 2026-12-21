@@ -26,9 +26,14 @@ _REMOVED = {
 
 
 def __getattr__(name):
-    """Deprecated aliases for the blocks that moved, see 'tritium', and an
+    """Deprecated aliases of the subpackages, see their '__getattr__', and an
     error that names the replacement for the blocks that were removed.
     """
     if name in _REMOVED:
         raise ImportError(f"'{name}' was removed from pathsim-chem, use {_REMOVED[name]}")
-    return getattr(tritium, name)
+    for package in (tritium, thermodynamics):
+        try:
+            return getattr(package, name)
+        except AttributeError:
+            pass
+    raise AttributeError(f"module '{__name__}' has no attribute '{name}'")

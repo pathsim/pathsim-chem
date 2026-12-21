@@ -9,7 +9,10 @@
 import numpy as np
 
 from pathsim.blocks.dynsys import DynamicalSystem
-from pathsim.utils.register import Register
+from pathsim.utils.deprecation import deprecated
+
+
+__all__ = ["ResidenceTime"]
 
 # BLOCKS ================================================================================
 
@@ -81,31 +84,19 @@ class ResidenceTime(DynamicalSystem):
             )
 
 
+@deprecated(version="1.0.0", replacement="ResidenceTime")
 class Process(ResidenceTime):
-    """Simplified version of the `ResidenceTime` model block
-    with all inputs being summed equally and only the state 
-    and the flux being returned to the output
-
-    This block implements an internal 1st order linear ode with 
-    multiple inputs, outputs and no direct passthrough.
-
-    The internal ODE with inputs :math:`u_i` :
-
-    .. math::
-        
-        \\dot{x} = - x / \\tau + \\mathrm{src} + \\sum_i u_i
-
-
-    And the output equations for output `i=0` and `i=1`:
-
-    .. math::
-    
-        y_0 = x
+    r"""Residence time model with all inputs summed equally and the state and
+    the flux as outputs, :class:`ResidenceTime` with the weights
+    :math:`\beta = 1` and :math:`\gamma = (1, 1/\tau)`.
 
     .. math::
 
-        y_1 = x / \\tau
+        \dot{x} = - x / \tau + \mathrm{src} + \sum_i u_i
 
+    .. math::
+
+        y_0 = x, \quad y_1 = x / \tau
 
     Parameters
     ----------
@@ -115,7 +106,8 @@ class Process(ResidenceTime):
         initial value of state / initial quantity of process
     source_term : float
         constant source term / generation term of the process
-    """    
+    """
+
     input_port_labels = None
     output_port_labels = {"x": 0, "x/tau": 1}
 

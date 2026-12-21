@@ -13,12 +13,9 @@ import numpy as np
 
 from pathsim.blocks.function import Function
 
-from .equations_of_state import _solve_cubic_eos
+from ..constants import R
 
-
-# CONSTANTS =============================================================================
-
-R = 8.314462  # gas constant [J/(mol*K)]
+from .equations_of_state import _solve_cubic_eos, _CubicParameters
 
 
 # EXCESS ENTHALPY MODELS (9.6) ==========================================================
@@ -433,62 +430,12 @@ class EnthalpyDepartureRKS(Function):
     output_port_labels = {"dh": 0}
 
     def __init__(self, Tc, Pc, omega, x=None, k=None, phase="vapor"):
-        self.Tc = np.atleast_1d(np.asarray(Tc, dtype=float))
-        self.Pc = np.atleast_1d(np.asarray(Pc, dtype=float))
-        self.omega = np.atleast_1d(np.asarray(omega, dtype=float))
-        self.nc = len(self.Tc)
+        self.params = _CubicParameters("SRK", Tc, Pc, omega, x, k)
         self.phase = phase
-
-        if x is None:
-            self.x = np.ones(1) if self.nc == 1 else None
-        else:
-            self.x = np.asarray(x, dtype=float)
-
-        if k is None:
-            self.k = np.zeros((self.nc, self.nc))
-        else:
-            self.k = np.asarray(k, dtype=float).reshape(self.nc, self.nc)
-
-        # SRK constants
-        self.m = 0.48 + 1.574 * self.omega - 0.176 * self.omega**2
-        self.a_c = 0.42748 * R**2 * self.Tc**2 / self.Pc
-        self.b_i = 0.08664 * R * self.Tc / self.Pc
-
         super().__init__(func=self._eval)
 
     def _eval(self, T, P):
-        nc = self.nc
-        x = self.x
-
-        # a_i(T) and da_i/dT
-        sqrt_Tr = np.sqrt(T / self.Tc)
-        alpha = (1 + self.m * (1 - sqrt_Tr))**2
-        a_i = self.a_c * alpha
-
-        # da_i/dT = a_c * 2*(1+m*(1-sqrt(T/Tc))) * m * (-1/(2*sqrt(Tc*T)))
-        #         = -a_c * m * (1+m*(1-sqrt_Tr)) / sqrt(Tc * T)
-        da_i_dT = -self.a_c * self.m * (1 + self.m * (1 - sqrt_Tr)) / np.sqrt(self.Tc * T)
-
-        # mixing rules
-        if nc == 1:
-            a_m = a_i[0]
-            b_m = self.b_i[0]
-            da_m_dT = da_i_dT[0]
-        else:
-            a_m = 0.0
-            da_m_dT = 0.0
-            for i in range(nc):
-                for j in range(nc):
-                    a_ij = np.sqrt(a_i[i] * a_i[j]) * (1 - self.k[i, j])
-                    a_m += x[i] * x[j] * a_ij
-                    # d(a_ij)/dT using product rule on sqrt(a_i * a_j)
-                    if a_i[i] * a_i[j] > 0:
-                        da_ij_dT = (1 - self.k[i, j]) / (2 * np.sqrt(a_i[i] * a_i[j])) * (
-                            a_i[i] * da_i_dT[j] + a_i[j] * da_i_dT[i])
-                    else:
-                        da_ij_dT = 0.0
-                    da_m_dT += x[i] * x[j] * da_ij_dT
-            b_m = np.dot(x, self.b_i)
+        a_m, b_m, da_m_dT, _ = self.params(T)
 
         # solve SRK cubic
         A_m = a_m * P / (R**2 * T**2)
@@ -540,59 +487,13 @@ class EnthalpyDeparturePR(Function):
     output_port_labels = {"dh": 0}
 
     def __init__(self, Tc, Pc, omega, x=None, k=None, phase="vapor"):
-        self.Tc = np.atleast_1d(np.asarray(Tc, dtype=float))
-        self.Pc = np.atleast_1d(np.asarray(Pc, dtype=float))
-        self.omega = np.atleast_1d(np.asarray(omega, dtype=float))
-        self.nc = len(self.Tc)
+        self.params = _CubicParameters("PR", Tc, Pc, omega, x, k)
         self.phase = phase
-
-        if x is None:
-            self.x = np.ones(1) if self.nc == 1 else None
-        else:
-            self.x = np.asarray(x, dtype=float)
-
-        if k is None:
-            self.k = np.zeros((self.nc, self.nc))
-        else:
-            self.k = np.asarray(k, dtype=float).reshape(self.nc, self.nc)
-
-        # PR constants
-        self.m = 0.37464 + 1.54226 * self.omega - 0.26992 * self.omega**2
-        self.a_c = 0.45724 * R**2 * self.Tc**2 / self.Pc
-        self.b_i = 0.07780 * R * self.Tc / self.Pc
-
         super().__init__(func=self._eval)
 
     def _eval(self, T, P):
-        nc = self.nc
-        x = self.x
+        a_m, b_m, da_m_dT, _ = self.params(T)
         sqrt2 = np.sqrt(2.0)
-
-        # a_i(T) and da_i/dT
-        sqrt_Tr = np.sqrt(T / self.Tc)
-        alpha = (1 + self.m * (1 - sqrt_Tr))**2
-        a_i = self.a_c * alpha
-        da_i_dT = -self.a_c * self.m * (1 + self.m * (1 - sqrt_Tr)) / np.sqrt(self.Tc * T)
-
-        # mixing rules
-        if nc == 1:
-            a_m = a_i[0]
-            b_m = self.b_i[0]
-            da_m_dT = da_i_dT[0]
-        else:
-            a_m = 0.0
-            da_m_dT = 0.0
-            for i in range(nc):
-                for j in range(nc):
-                    a_ij = np.sqrt(a_i[i] * a_i[j]) * (1 - self.k[i, j])
-                    a_m += x[i] * x[j] * a_ij
-                    if a_i[i] * a_i[j] > 0:
-                        da_ij_dT = (1 - self.k[i, j]) / (2 * np.sqrt(a_i[i] * a_i[j])) * (
-                            a_i[i] * da_i_dT[j] + a_i[j] * da_i_dT[i])
-                    else:
-                        da_ij_dT = 0.0
-                    da_m_dT += x[i] * x[j] * da_ij_dT
-            b_m = np.dot(x, self.b_i)
 
         # solve PR cubic
         A_m = a_m * P / (R**2 * T**2)

@@ -10,9 +10,7 @@ import numpy as np
 
 from pathsim.blocks.dynsys import DynamicalSystem
 
-# CONSTANTS =============================================================================
-
-R_GAS = 8.314  # universal gas constant [J/(mol·K)]
+from ..constants import R
 
 # BLOCKS ================================================================================
 
@@ -114,7 +112,7 @@ class CSTR(DynamicalSystem):
             C_A_in, T_in, T_c = u
 
             tau = self.V / self.F
-            k = self.k0 * np.exp(-self.Ea / (R_GAS * T))
+            k = self.k0 * np.exp(-self.Ea / (R * T))
             r = k * C_A**self.n
             rcp = (-self.dH_rxn) / (self.rho * self.Cp)
             ua_term = self.UA / (self.rho * self.Cp * self.V)
@@ -129,8 +127,8 @@ class CSTR(DynamicalSystem):
             C_A, T = x
 
             tau = self.V / self.F
-            k = self.k0 * np.exp(-self.Ea / (R_GAS * T))
-            dk_dT = k * self.Ea / (R_GAS * T**2)
+            k = self.k0 * np.exp(-self.Ea / (R * T))
+            dk_dT = k * self.Ea / (R * T**2)
 
             dr_dCA = k * self.n * C_A**(self.n - 1) if C_A > 0 else 0.0
             dr_dT = dk_dT * C_A**self.n

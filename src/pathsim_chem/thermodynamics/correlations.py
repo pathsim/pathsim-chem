@@ -12,6 +12,22 @@
 import numpy as np
 
 from pathsim.blocks.function import Function
+from pathsim.utils.deprecation import deprecated
+
+
+__all__ = [
+    "ExponentialPolynomial",
+    "Watson",
+    "ExtendedAntoine",
+    "Wagner",
+    "LiquidHeatCapacity",
+    "ExtendedLiquidHeatCapacity",
+    "DynamicViscosity",
+    "Rackett",
+    "AlyLee",
+    "DIPPR4",
+    "DIPPR5",
+    ]
 
 
 # BLOCKS ================================================================================
@@ -71,33 +87,6 @@ class Watson(Function):
         return a0 * (a2 - T)**a1 + a3
 
 
-class Antoine(Function):
-    r"""Antoine correlation (IK-CAPE code: ANTO).
-
-    .. math::
-
-        \ln f(T) = a_0 - \frac{a_1}{T + a_2}
-
-    Standard three-parameter vapor pressure correlation.
-
-    Parameters
-    ----------
-    a0, a1, a2 : float
-        Antoine coefficients. For natural-log form with T in Kelvin.
-    """
-
-    input_port_labels = {"T": 0}
-    output_port_labels = {"value": 0}
-
-    def __init__(self, a0, a1, a2):
-        self.coeffs = (a0, a1, a2)
-        super().__init__(func=self._eval)
-
-    def _eval(self, T):
-        a0, a1, a2 = self.coeffs
-        return np.exp(a0 - a1 / (T + a2))
-
-
 class ExtendedAntoine(Function):
     r"""Extended Antoine correlation (IK-CAPE code: ANT1).
 
@@ -105,7 +94,8 @@ class ExtendedAntoine(Function):
 
         \ln f(T) = a_0 + \frac{a_1}{T + a_2} + a_3 \, T + a_4 \, \ln(T) + a_5 \, T^{a_6}
 
-    Extended form for wider temperature range vapor pressure.
+    General form of the correlations in :math:`\ln f(T)` for vapor pressures,
+    Henry constants and rate constants.
 
     Parameters
     ----------
@@ -116,24 +106,44 @@ class ExtendedAntoine(Function):
     input_port_labels = {"T": 0}
     output_port_labels = {"value": 0}
 
-    def __init__(self, a0, a1, a2, a3=0.0, a4=0.0, a5=0.0, a6=0.0):
+    def __init__(self, a0, a1=0.0, a2=0.0, a3=0.0, a4=0.0, a5=0.0, a6=0.0):
         self.coeffs = (a0, a1, a2, a3, a4, a5, a6)
         super().__init__(func=self._eval)
 
     def _eval(self, T):
         a0, a1, a2, a3, a4, a5, a6 = self.coeffs
-        ln_f = a0 + a1 / (T + a2) + a3 * T + a4 * np.log(T) + a5 * T**a6
+        #summation order of the special cases, which then evaluate as before
+        ln_f = a0 + a1 / (T + a2) + a4 * np.log(T) + a3 * T + a5 * T**a6
         return np.exp(ln_f)
 
 
-class Kirchhoff(Function):
-    r"""Kirchhoff correlation (IK-CAPE code: KIRC).
+@deprecated(version="1.0.0", replacement="ExtendedAntoine")
+class Antoine(ExtendedAntoine):
+    r"""Antoine correlation (IK-CAPE code: ANTO), :class:`ExtendedAntoine`
+    with the coefficients :math:`(a_0, -a_1, a_2)`.
+
+    .. math::
+
+        \ln f(T) = a_0 - \frac{a_1}{T + a_2}
+
+    Parameters
+    ----------
+    a0, a1, a2 : float
+        Antoine coefficients.
+    """
+
+    def __init__(self, a0, a1, a2):
+        super().__init__(a0, -a1, a2)
+
+
+@deprecated(version="1.0.0", replacement="ExtendedAntoine")
+class Kirchhoff(ExtendedAntoine):
+    r"""Kirchhoff correlation (IK-CAPE code: KIRC), :class:`ExtendedAntoine`
+    with the coefficients :math:`(a_0, -a_1, 0, 0, -a_2)`.
 
     .. math::
 
         \ln f(T) = a_0 - \frac{a_1}{T} - a_2 \, \ln(T)
-
-    Three-parameter vapor pressure correlation.
 
     Parameters
     ----------
@@ -141,26 +151,18 @@ class Kirchhoff(Function):
         Kirchhoff coefficients.
     """
 
-    input_port_labels = {"T": 0}
-    output_port_labels = {"value": 0}
-
     def __init__(self, a0, a1, a2):
-        self.coeffs = (a0, a1, a2)
-        super().__init__(func=self._eval)
-
-    def _eval(self, T):
-        a0, a1, a2 = self.coeffs
-        return np.exp(a0 - a1 / T - a2 * np.log(T))
+        super().__init__(a0, -a1, 0.0, 0.0, -a2)
 
 
-class ExtendedKirchhoff(Function):
-    r"""Extended Kirchhoff correlation (IK-CAPE code: KIR1).
+@deprecated(version="1.0.0", replacement="ExtendedAntoine")
+class ExtendedKirchhoff(ExtendedAntoine):
+    r"""Extended Kirchhoff correlation (IK-CAPE code: KIR1),
+    :class:`ExtendedAntoine` with the coefficients :math:`(a_0, a_1, 0, 0, a_2, a_3, a_4)`.
 
     .. math::
 
         \ln f(T) = a_0 + \frac{a_1}{T} + a_2 \, \ln(T) + a_3 \, T^{a_4}
-
-    Extended form with additional power term.
 
     Parameters
     ----------
@@ -168,43 +170,8 @@ class ExtendedKirchhoff(Function):
         Extended Kirchhoff coefficients.
     """
 
-    input_port_labels = {"T": 0}
-    output_port_labels = {"value": 0}
-
     def __init__(self, a0, a1, a2, a3=0.0, a4=0.0):
-        self.coeffs = (a0, a1, a2, a3, a4)
-        super().__init__(func=self._eval)
-
-    def _eval(self, T):
-        a0, a1, a2, a3, a4 = self.coeffs
-        return np.exp(a0 + a1 / T + a2 * np.log(T) + a3 * T**a4)
-
-
-class Sutherland(Function):
-    r"""Sutherland correlation (IK-CAPE code: SUTH).
-
-    .. math::
-
-        f(T) = \frac{a_0 \, \sqrt{T}}{1 + a_1 / T}
-
-    Used for gas-phase viscosity estimation.
-
-    Parameters
-    ----------
-    a0, a1 : float
-        Sutherland coefficients. :math:`a_1` is the Sutherland constant.
-    """
-
-    input_port_labels = {"T": 0}
-    output_port_labels = {"value": 0}
-
-    def __init__(self, a0, a1):
-        self.coeffs = (a0, a1)
-        super().__init__(func=self._eval)
-
-    def _eval(self, T):
-        a0, a1 = self.coeffs
-        return a0 * np.sqrt(T) / (1 + a1 / T)
+        super().__init__(a0, a1, 0.0, 0.0, a2, a3, a4)
 
 
 class Wagner(Function):
@@ -449,3 +416,22 @@ class DIPPR5(Function):
     def _eval(self, T):
         a0, a1, a2, a3 = self.coeffs
         return a0 * T**a1 / (1 + a2 / T + a3 / T**2)
+
+
+@deprecated(version="1.0.0", replacement="DIPPR5")
+class Sutherland(DIPPR5):
+    r"""Sutherland correlation (IK-CAPE code: SUTH), :class:`DIPPR5` with the
+    coefficients :math:`(a_0, 1/2, a_1, 0)`.
+
+    .. math::
+
+        f(T) = \frac{a_0 \, \sqrt{T}}{1 + a_1 / T}
+
+    Parameters
+    ----------
+    a0, a1 : float
+        Sutherland coefficients. :math:`a_1` is the Sutherland constant.
+    """
+
+    def __init__(self, a0, a1):
+        super().__init__(a0, 0.5, a1, 0.0)

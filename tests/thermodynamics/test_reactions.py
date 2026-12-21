@@ -12,16 +12,13 @@
 import unittest
 import numpy as np
 
+from pathsim_chem.constants import R
+
 from pathsim_chem.thermodynamics import (
     EquilibriumConstant,
     KineticRateConstant,
     PowerLawRate,
 )
-
-
-# CONSTANTS ============================================================================
-
-R = 8.314462
 
 
 # HELPERS ==============================================================================
@@ -89,10 +86,6 @@ class TestEquilibriumConstant(unittest.TestCase):
 
 
 class TestKineticRateConstant(unittest.TestCase):
-
-    def test_init(self):
-        k = KineticRateConstant(a0=30.0, a1=-10000.0)
-        self.assertEqual(k.coeffs, (30.0, -10000.0, 0.0, 0.0))
 
     def test_arrhenius(self):
         # k = A * exp(-Ea/RT) => ln k = ln(A) - Ea/(RT) = a0 + a1/T

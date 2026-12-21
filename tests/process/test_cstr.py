@@ -10,6 +10,8 @@
 import unittest
 import numpy as np
 
+from pathsim_chem.constants import R
+
 from pathsim_chem.process import CSTR
 
 from pathsim.solvers import EUF
@@ -93,9 +95,8 @@ class TestCSTR(unittest.TestCase):
 
     def test_arrhenius_rate(self):
         """Verify Arrhenius rate constant computation indirectly through dynamics."""
-        R_GAS = 8.314
         k0, Ea, T = 1e6, 50000.0, 350.0
-        k_expected = k0 * np.exp(-Ea / (R_GAS * T))
+        k_expected = k0 * np.exp(-Ea / (R * T))
 
         # At C_A=1, n=1, the reaction rate should be k
         C = CSTR(V=1.0, F=1.0, k0=k0, Ea=Ea, n=1.0,
