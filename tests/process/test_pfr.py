@@ -10,6 +10,8 @@
 import unittest
 import numpy as np
 
+from pathsim_chem.constants import R
+
 from pathsim_chem.process import PFR
 
 from pathsim.solvers import EUF
@@ -98,10 +100,9 @@ class TestPFR(unittest.TestCase):
 
     def test_reaction_direction(self):
         """With reaction, concentration should decrease along the reactor."""
-        R_GAS = 8.314
         T = 350.0
         k0, Ea = 1e6, 50000.0
-        k = k0 * np.exp(-Ea / (R_GAS * T))
+        k = k0 * np.exp(-Ea / (R * T))
 
         P = PFR(N_cells=1, V=1.0, F=1.0, k0=k0, Ea=Ea, n=1.0,
                 dH_rxn=0.0, C0=1.0, T0=T)

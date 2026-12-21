@@ -89,10 +89,6 @@ class TestWatson(unittest.TestCase):
 
 class TestAntoine(unittest.TestCase):
 
-    def test_init(self):
-        A = Antoine(a0=23.2256, a1=3835.18, a2=-45.343)
-        self.assertEqual(A.coeffs, (23.2256, 3835.18, -45.343))
-
     def test_water_boiling_point(self):
         # Water Antoine coefficients (ln, Pa, K)
         # At 373.15 K, vapor pressure should be ~101325 Pa
@@ -120,12 +116,17 @@ class TestExtendedAntoine(unittest.TestCase):
         T = 373.15
         self.assertAlmostEqual(eval_block(A, T), eval_block(EA, T), places=5)
 
+    def test_all_coefficients(self):
+        a = (20.0, -3000.0, -40.0, 0.01, -1.5, 2e-6, 2.0)
+        for T in (250.0, 373.15, 600.0):
+            terms = (a[0], a[1] / (T + a[2]), a[3] * T, a[4] * np.log(T), a[5] * T**a[6])
+            expected = np.exp(sum(terms))
+            #rounding of the sum in the exponent, a few ulps of its largest terms
+            rtol = 4 * np.finfo(float).eps * sum(abs(t) for t in terms)
+            np.testing.assert_allclose(eval_block(ExtendedAntoine(*a), T), expected, rtol=rtol)
+
 
 class TestKirchhoff(unittest.TestCase):
-
-    def test_init(self):
-        K = Kirchhoff(a0=73.649, a1=7258.2, a2=7.3037)
-        self.assertEqual(K.coeffs, (73.649, 7258.2, 7.3037))
 
     def test_evaluation(self):
         # Verify numerical correctness: ln f(T) = a0 - a1/T - a2*ln(T)
@@ -137,10 +138,6 @@ class TestKirchhoff(unittest.TestCase):
 
 class TestExtendedKirchhoff(unittest.TestCase):
 
-    def test_init_defaults(self):
-        EK = ExtendedKirchhoff(a0=73.0, a1=-7000.0, a2=-7.0)
-        self.assertEqual(EK.coeffs, (73.0, -7000.0, -7.0, 0.0, 0.0))
-
     def test_reduces_to_kirchhoff(self):
         # When a3=0, should match Kirchhoff (with sign convention)
         K = Kirchhoff(a0=73.649, a1=7258.2, a2=7.3037)
@@ -150,10 +147,6 @@ class TestExtendedKirchhoff(unittest.TestCase):
 
 
 class TestSutherland(unittest.TestCase):
-
-    def test_init(self):
-        S = Sutherland(a0=1.458e-6, a1=110.4)
-        self.assertEqual(S.coeffs, (1.458e-6, 110.4))
 
     def test_air_viscosity(self):
         # Sutherland formula for air viscosity

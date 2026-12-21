@@ -10,9 +10,7 @@ import numpy as np
 
 from pathsim.blocks.dynsys import DynamicalSystem
 
-# CONSTANTS =============================================================================
-
-R_GAS = 8.314  # universal gas constant [J/(mol·K)]
+from ..constants import R
 
 # BLOCKS ================================================================================
 
@@ -147,7 +145,7 @@ class PFR(DynamicalSystem):
             T_prev[1:] = T[:-1]
 
             # Arrhenius rate per cell
-            k = self.k0 * np.exp(-self.Ea / (R_GAS * T))
+            k = self.k0 * np.exp(-self.Ea / (R * T))
             r = k * np.abs(C)**self.n  # abs for numerical safety
 
             dx = np.empty(2 * N)
@@ -167,8 +165,8 @@ class PFR(DynamicalSystem):
             C = x[0::2]
             T = x[1::2]
 
-            k = self.k0 * np.exp(-self.Ea / (R_GAS * T))
-            dk_dT = k * self.Ea / (R_GAS * T**2)
+            k = self.k0 * np.exp(-self.Ea / (R * T))
+            dk_dT = k * self.Ea / (R * T**2)
 
             dim = 2 * N
             J = np.zeros((dim, dim))
